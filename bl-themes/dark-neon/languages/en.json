@@ -1,0 +1,18 @@
+{
+	"theme-data":
+	{
+		"name": "Dark Neon",
+		"description": "A dark Bludit theme with green, red, pink, orange, and blue neon accents, built on Bludit theme hooks and Bootstrap assets."
+	},
+	"Back to home": "Back to home",
+	"Breadcrumb": "Breadcrumb",
+	"Connect": "Connect",
+	"Main navigation": "Main navigation",
+	"Open result": "Open result",
+	"Page navigation": "Page navigation",
+	"Read more": "Read more",
+	"Search": "Search",
+	"Sitemap": "Sitemap",
+	"Skip to main content": "Skip to main content",
+	"Toggle navigation": "Toggle navigation"
+}
