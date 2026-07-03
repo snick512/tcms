@@ -1,6 +1,7 @@
 <?php
 $searchPlugin = pluginActivated('pluginSearch') ? getPlugin('pluginSearch') : false;
-$searchValue = ($searchPlugin && $WHERE_AM_I === 'search') ? $searchPlugin->getSearchTerm() : '';
+$isSearchPage = $searchPlugin && $searchPlugin->getSearchTerm() !== '';
+$searchValue = $isSearchPage ? $searchPlugin->getSearchTerm() : '';
 $searchMinChars = $searchPlugin ? max(1, (int) $searchPlugin->getValue('minChars')) : 1;
 $searchAction = json_encode(Theme::siteUrl() . 'search/');
 $socialIconMap = array(

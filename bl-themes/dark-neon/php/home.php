@@ -1,5 +1,6 @@
 <?php
 $searchPlugin = pluginActivated('pluginSearch') ? getPlugin('pluginSearch') : false;
+$isSearchPage = $searchPlugin && $searchPlugin->getSearchTerm() !== '';
 $sidebarHtml = '';
 ob_start();
 Theme::plugins('siteSidebar');
@@ -19,7 +20,7 @@ $socialIconMap = array(
 );
 ?>
 
-<?php if ($WHERE_AM_I !== 'search') : ?>
+<?php if (!$isSearchPage) : ?>
 <section class="neon-hero">
 	<div class="container">
 		<div class="hero-panel">
@@ -82,7 +83,7 @@ $socialIconMap = array(
 									<a href="<?php echo $page->permalink(); ?>"><?php echo htmlspecialchars($page->title(), ENT_QUOTES, 'UTF-8'); ?></a>
 								</h2>
 
-								<?php if ($page->description() && $WHERE_AM_I !== 'search') : ?>
+								<?php if ($page->description() && !$isSearchPage) : ?>
 									<p class="post-description"><?php echo htmlspecialchars($page->description(), ENT_QUOTES, 'UTF-8'); ?></p>
 								<?php endif; ?>
 
@@ -99,9 +100,9 @@ $socialIconMap = array(
 									</div>
 								<?php endif; ?>
 
-								<?php if ($page->readMore() || $WHERE_AM_I === 'search') : ?>
+								<?php if ($page->readMore() || $isSearchPage) : ?>
 									<a class="read-link" href="<?php echo $page->permalink(); ?>">
-										<span><?php echo ($WHERE_AM_I === 'search') ? $L->get('Open result') : $L->get('Read more'); ?></span>
+										<span><?php echo $isSearchPage ? $L->get('Open result') : $L->get('Read more'); ?></span>
 										<i class="bi bi-arrow-right" aria-hidden="true"></i>
 									</a>
 								<?php endif; ?>
