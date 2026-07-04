@@ -1,0 +1,6 @@
+/storage/database/*.sqlite
+/storage/database/*.sqlite-*
+/storage/stats/*.csv
+/storage/cache/*
+!.gitkeep
+.DS_Store
