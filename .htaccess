@@ -2,7 +2,6 @@ Options -Indexes
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteBase /
 
     RewriteRule ^(app|cli|config|storage)(/|$) - [F,L]
     RewriteRule ^bl-content/(databases|pages|tmp)(/|$) - [F,L]

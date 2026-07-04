@@ -23,7 +23,15 @@ spl_autoload_register(static function (string $class): void {
     }
 });
 
-if (PHP_SAPI !== 'cli' && session_status() !== PHP_SESSION_ACTIVE) {
+$isPublicAssetRequest = static function (): bool {
+    $path = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
+    $route = (string) ($_GET['route'] ?? '');
+
+    return (bool) preg_match('#/(themes/[a-z0-9_-]+/assets/.+|bl-content/uploads/.+)$#', $path)
+        || (bool) preg_match('#^(themes/[a-z0-9_-]+/assets/.+|bl-content/uploads/.+)$#', $route);
+};
+
+if (PHP_SAPI !== 'cli' && session_status() !== PHP_SESSION_ACTIVE && !$isPublicAssetRequest()) {
     session_start([
         'cookie_httponly' => true,
         'cookie_samesite' => 'Lax',

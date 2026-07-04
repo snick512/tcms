@@ -7,6 +7,7 @@
         "language": "en"
     },
     "base_url": "",
+    "base_path": "",
     "timezone": "America/New_York",
     "theme": "neon",
     "posts_per_page": 4,

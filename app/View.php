@@ -5,6 +5,14 @@ namespace NeonBlog;
 
 final class View
 {
+    private static string $basePath = '';
+
+    public static function setBasePath(string $basePath): void
+    {
+        $basePath = '/' . trim($basePath, '/');
+        self::$basePath = $basePath === '/' ? '' : $basePath;
+    }
+
     public static function e(mixed $value): string
     {
         return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -18,7 +26,12 @@ final class View
             $path = rtrim($path, '/');
         }
 
-        return $query === [] ? $path : $path . '?' . http_build_query($query);
+        $url = self::$basePath . $path;
+        if ($url === '') {
+            $url = '/';
+        }
+
+        return $query === [] ? $url : $url . '?' . http_build_query($query);
     }
 
     /** @param array<string, mixed> $item */

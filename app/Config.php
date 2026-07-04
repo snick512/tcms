@@ -81,6 +81,12 @@ final class Config
     {
         $configured = trim((string) $this->get('base_url', ''));
         if ($configured !== '') {
+            $parts = parse_url($configured);
+            if (is_array($parts) && isset($parts['scheme'], $parts['host'])) {
+                $port = isset($parts['port']) ? ':' . $parts['port'] : '';
+                return $parts['scheme'] . '://' . $parts['host'] . $port;
+            }
+
             return rtrim($configured, '/');
         }
 
@@ -96,6 +102,34 @@ final class Config
         return $scheme . '://' . $host;
     }
 
+    public function basePath(): string
+    {
+        $configured = trim((string) $this->get('base_path', ''));
+        if ($configured !== '') {
+            return self::normalizeBasePath($configured);
+        }
+
+        $baseUrl = trim((string) $this->get('base_url', ''));
+        if ($baseUrl !== '') {
+            $path = parse_url($baseUrl, PHP_URL_PATH);
+            if (is_string($path) && $path !== '') {
+                return self::normalizeBasePath($path);
+            }
+        }
+
+        if (PHP_SAPI === 'cli') {
+            return '';
+        }
+
+        $scriptName = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+        $scriptDir = dirname($scriptName);
+        if ($scriptDir === '.' || $scriptDir === '/') {
+            return '';
+        }
+
+        return self::normalizeBasePath($scriptDir);
+    }
+
     /** @return array<string, mixed> */
     private static function defaults(): array
     {
@@ -108,6 +142,7 @@ final class Config
                 'language' => 'en',
             ],
             'base_url' => '',
+            'base_path' => '',
             'timezone' => 'UTC',
             'theme' => 'neon',
             'posts_per_page' => 6,
@@ -123,5 +158,11 @@ final class Config
             ],
             'social' => [],
         ];
+    }
+
+    private static function normalizeBasePath(string $path): string
+    {
+        $path = '/' . trim($path, '/');
+        return $path === '/' ? '' : $path;
     }
 }

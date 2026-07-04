@@ -53,3 +53,14 @@ php cli/blog.php stats:summary
 ## Apache
 
 The included `.htaccess` enables pretty URLs and blocks direct access to app code, configuration, SQLite, CSV, JSON databases, and Markdown content files.
+
+For a subdirectory install such as `https://example.com/blog`, either place the app in that folder and let the CMS auto-detect the path, or set:
+
+```json
+{
+  "base_url": "https://example.com/blog",
+  "base_path": "/blog"
+}
+```
+
+`base_path` controls generated links, assets, forms, RSS, and sitemap paths.

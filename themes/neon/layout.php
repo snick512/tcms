@@ -179,7 +179,13 @@ $renderPagination = static function (array $pagination, callable $url): void { ?
                     <h2>Social</h2>
                     <div class="social-list">
                         <?php foreach ($social as $network => $entry): ?>
-                            <a href="<?= View::e($entry['url'] ?? '#') ?>" rel="me noopener" target="_blank"><?= View::e($entry['label'] ?? $network) ?></a>
+                            <?php
+                            $socialUrl = (string) ($entry['url'] ?? '#');
+                            if (str_starts_with($socialUrl, '/') && !str_starts_with($socialUrl, '//')) {
+                                $socialUrl = View::url(ltrim($socialUrl, '/'));
+                            }
+                            ?>
+                            <a href="<?= View::e($socialUrl) ?>" rel="me noopener" target="_blank"><?= View::e($entry['label'] ?? $network) ?></a>
                         <?php endforeach; ?>
                     </div>
                 </section>
