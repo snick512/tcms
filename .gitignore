@@ -3,4 +3,5 @@
 /storage/stats/*.csv
 /storage/cache/*
 !.gitkeep
+.env
 .DS_Store

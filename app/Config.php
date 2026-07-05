@@ -158,8 +158,6 @@ final class Config
             ],
             'api' => [
                 'enabled' => true,
-                'token' => '',
-                'allow_local_without_token' => true,
             ],
             'social' => [],
         ];
