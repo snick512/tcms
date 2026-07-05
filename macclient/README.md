@@ -21,11 +21,14 @@ https://example.com/blog
 http://127.0.0.1:8097
 ```
 
-The client automatically calls `api.php` under that URL. Enter the username/password stored in the site's `.env`, or use the bearer token from `TCMS_API_TOKEN`.
+The client automatically calls `api.php` under that URL. Enter the username/password stored in the site's `.env`.
 
 ## Features
 
-- Create, edit, draft, publish, and delete posts and pages.
+- Create, edit, update, draft, publish, and delete posts and pages.
+- Page through large post/page lists with configurable per-page counts.
+- Toggle spell check and auto-correct in the Markdown editor.
+- Use standard Mac shortcuts, including Command-S for Update, Command-Comma for Settings, and Command-Q for Quit.
 - Upload media to `bl-content/uploads`.
 - List and moderate comments.
 - Local autosave to Application Support.
