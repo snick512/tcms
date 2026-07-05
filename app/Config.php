@@ -156,6 +156,11 @@ final class Config
                 'enabled' => true,
                 'hash_salt' => 'change-me',
             ],
+            'api' => [
+                'enabled' => true,
+                'token' => '',
+                'allow_local_without_token' => true,
+            ],
             'social' => [],
         ];
     }
