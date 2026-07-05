@@ -5,13 +5,13 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleExecutable</key>
-    <string>TCMSMacClient</string>
+    <string>TCMS</string>
     <key>CFBundleIdentifier</key>
     <string>com.tyclifford.tcms.macclient</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>TCMS Mac Client</string>
+    <string>TCMS</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

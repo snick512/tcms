@@ -9,6 +9,7 @@ All notable changes to Ty Clifford's Content Management System are documented he
 - Added `api.php` for `.env` username/password authenticated remote management of content, media uploads, and comments.
 - Added a native AppKit macOS 12+ client under `macclient/` for editing posts/pages, uploading media, moderating comments, local autosave, and optional remote draft autosave.
 - Added Mac client post/page list pagination with configurable per-page counts.
+- Added Mac client media pagination plus native image preview and audio/video playback.
 - Added Mac client editor spell-check and auto-correct options.
 - Added a Mac client Update action for saving existing posts/pages without changing their current draft/published status.
 - Added a declared shortcode parser with PHP-array/JSON configuration, including `[youtube=<id>]` and `[video poster=<poster> file=<file>]`.

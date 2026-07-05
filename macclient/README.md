@@ -30,6 +30,7 @@ The client automatically calls `api.php` under that URL. Enter the username/pass
 - Toggle spell check and auto-correct in the Markdown editor.
 - Use standard Mac shortcuts, including Command-S for Update, Command-Comma for Settings, and Command-Q for Quit.
 - Upload media to `bl-content/uploads`.
+- Page through media, preview images, play audio/video, and open files in the default Mac app.
 - List and moderate comments.
 - Local autosave to Application Support.
 - Optional remote autosave as draft.
