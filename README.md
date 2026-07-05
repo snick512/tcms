@@ -1,6 +1,6 @@
-# Neon Notes CMS
+# Ty Clifford's Content Management System
 
-Neon Notes is a small PHP blog CMS with a Bludit-style content layout:
+Ty Clifford's Content Management System is a small PHP blog CMS with a Bludit-style content layout:
 
 ```text
 bl-content/pages/<slug>/index.txt

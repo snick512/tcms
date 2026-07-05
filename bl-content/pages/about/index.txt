@@ -14,7 +14,7 @@ allow_comments: false
 menu_order: 1
 ---
 
-Neon Notes is a small blog CMS for people who like WordPress-style publishing features but want content they can move with a file copy.
+Ty Clifford's Content Management System is a small blog CMS for people who like WordPress-style publishing features but want content they can move with a file copy.
 
 Posts, pages, generated indexes, comments, configuration, and stats each have a clear storage home:
 

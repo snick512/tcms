@@ -1,9 +1,9 @@
 {
     "site": {
-        "title": "Neon Notes",
+        "title": "Ty Clifford's Content Management System",
         "tagline": "File-first publishing with a bright pulse",
-        "description": "A dark-neon Markdown blog CMS built with PHP, SQLite, JSON, and Bludit-style content folders.",
-        "author": "Editor",
+        "description": "Ty Clifford's Content Management System is a dark-neon Markdown blog CMS built with PHP, SQLite, JSON, and Bludit-style content folders.",
+        "author": "Ty Clifford",
         "language": "en"
     },
     "base_url": "",

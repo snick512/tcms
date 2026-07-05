@@ -41,7 +41,7 @@ try {
 function help(): void
 {
     echo <<<TEXT
-Neon Blog CLI
+Ty Clifford CMS CLI
 
 Content:
   php cli/blog.php init
