@@ -12,6 +12,7 @@ All notable changes to Ty Clifford's Content Management System are documented he
 - Added Mac client media pagination plus native image preview and audio/video playback.
 - Added Mac client editor spell-check and auto-correct options.
 - Added a Mac client Update action for saving existing posts/pages without changing their current draft/published status.
+- Added a public post lightbox slideshow for images, native videos, video embeds, and direct media links within the same post.
 - Added a declared shortcode parser with PHP-array/JSON configuration, including `[youtube=<id>]` and `[video poster=<poster> file=<file>]`.
 - Added `lone-embed.php` as the generated HTML5 video player target for video shortcodes.
 
