@@ -11,6 +11,7 @@ final class Markdown
         if ($executePhp) {
             $markdown = self::executePhp($markdown);
         }
+        $markdown = Shortcodes::render($markdown);
         $markdown = trim($markdown);
         if ($markdown === '') {
             return '';
