@@ -1410,13 +1410,26 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 }
 
 - (void)saveContentWithStatus:(NSString *)status message:(NSString *)message confirmationTitle:(NSString *)confirmationTitle confirmationAction:(NSString *)confirmationAction {
+    [self saveContentWithStatus:status message:message confirmationTitle:confirmationTitle confirmationAction:confirmationAction quiet:NO];
+}
+
+- (BOOL)editorMarkdownMatches:(NSString *)markdown {
+    NSString *current = self.markdownView.textStorage.string ?: self.markdownView.string ?: @"";
+    return [TCMSMarkdownCompareString(current) isEqualToString:TCMSMarkdownCompareString(markdown)];
+}
+
+- (void)saveContentWithStatus:(NSString *)status message:(NSString *)message confirmationTitle:(NSString *)confirmationTitle confirmationAction:(NSString *)confirmationAction quiet:(BOOL)quiet {
     if (![self isContentSection] || !self.markdownView) {
-        [self setStatus:@"Open Posts or Pages to save content."];
+        if (!quiet) {
+            [self setStatus:@"Open Posts or Pages to save content."];
+        }
         return;
     }
 
     NSMutableDictionary *item = [self editorPayloadItemWithStatus:status];
-    NSString *submittedMarkdown = [self currentEditorMarkdown];
+    NSString *submittedMarkdown = quiet
+        ? (self.markdownView.textStorage.string ?: self.markdownView.string ?: @"")
+        : [self currentEditorMarkdown];
     NSDictionary *body = @{
         @"original_slug": self.originalSlug ?: @"",
         @"slug": TCMSString(item[@"slug"]),
@@ -1427,21 +1440,30 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     };
     [self.client requestAction:@"content.save" query:@{} method:@"POST" body:body completion:^(NSDictionary *json, NSError *error) {
         if (error) {
-            [self setStatus:error.localizedDescription];
+            if (!quiet) {
+                [self setStatus:error.localizedDescription];
+            }
             return;
         }
         NSMutableDictionary *savedItem = [json[@"item"] isKindOfClass:[NSDictionary class]] ? [json[@"item"] mutableCopy] : [item mutableCopy];
         NSString *serverMarkdown = TCMSString(savedItem[@"markdown"]);
         BOOL serverEchoedSubmittedMarkdown = [TCMSMarkdownCompareString(serverMarkdown) isEqualToString:TCMSMarkdownCompareString(submittedMarkdown)];
-        savedItem[@"markdown"] = serverEchoedSubmittedMarkdown ? serverMarkdown : submittedMarkdown;
+        BOOL editorStillMatchesSubmission = [self editorMarkdownMatches:submittedMarkdown];
+        savedItem[@"markdown"] = editorStillMatchesSubmission
+            ? (serverEchoedSubmittedMarkdown ? serverMarkdown : submittedMarkdown)
+            : (self.markdownView.textStorage.string ?: self.markdownView.string ?: @"");
         self.editorItem = savedItem;
         self.editorMarkdown = TCMSString(savedItem[@"markdown"]);
         self.originalSlug = TCMSString(self.editorItem[@"slug"]);
-        self.dirty = !serverEchoedSubmittedMarkdown;
-        [self loadEditorFields];
-        [self refreshContentType:TCMSString(self.editorItem[@"type"]).length ? TCMSString(self.editorItem[@"type"]) : @"post"];
-        [self setStatus:serverEchoedSubmittedMarkdown ? (message ?: @"Content saved.") : @"Server response did not include the updated Markdown. Editor changes preserved."];
-        if (serverEchoedSubmittedMarkdown && confirmationTitle.length > 0) {
+        self.dirty = !serverEchoedSubmittedMarkdown || !editorStillMatchesSubmission;
+        if (!quiet && editorStillMatchesSubmission) {
+            [self loadEditorFields];
+        }
+        if (!quiet) {
+            [self refreshContentType:TCMSString(self.editorItem[@"type"]).length ? TCMSString(self.editorItem[@"type"]) : @"post"];
+            [self setStatus:serverEchoedSubmittedMarkdown ? (message ?: @"Content saved.") : @"Server response did not include the updated Markdown. Editor changes preserved."];
+        }
+        if (!quiet && serverEchoedSubmittedMarkdown && confirmationTitle.length > 0) {
             [self showConfirmationWithTitle:confirmationTitle message:[self confirmationMessageForItem:self.editorItem action:confirmationAction ?: @"saved"]];
         }
     }];
@@ -1990,7 +2012,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     }
     [self saveLocalDraft];
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"remoteAutosave"]) {
-        [self saveContentWithStatus:@"draft"];
+        [self saveContentWithStatus:@"draft" message:nil confirmationTitle:nil confirmationAction:nil quiet:YES];
     }
 }
 
@@ -2013,7 +2035,6 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     name = [name stringByReplacingOccurrencesOfString:@"[^A-Za-z0-9._-]+" withString:@"-" options:NSRegularExpressionSearch range:NSMakeRange(0, name.length)];
     NSURL *file = [[folder URLByAppendingPathComponent:name.length ? name : @"untitled"] URLByAppendingPathExtension:@"json"];
     [data writeToURL:file atomically:YES];
-    [self setStatus:@"Local autosave complete."];
 }
 
 - (void)setStatus:(NSString *)message {
