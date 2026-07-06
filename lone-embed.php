@@ -70,8 +70,9 @@ function e(string $value): string
     </style>
 </head>
 <body>
-    <video controls playsinline preload="metadata"<?php if ($poster !== ''): ?> poster="<?= e($poster) ?>"<?php endif; ?>>
+    <video controls playsinline preload="metadata" aria-label="<?= e($title !== '' ? $title : 'Embedded video') ?>"<?php if ($poster !== ''): ?> poster="<?= e($poster) ?>"<?php endif; ?>>
         <source src="<?= e($file) ?>" type="<?= e(media_type($file)) ?>">
+        Your browser does not support the video element.
     </video>
 </body>
 </html>

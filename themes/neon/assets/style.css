@@ -39,6 +39,15 @@
     box-sizing: border-box;
 }
 
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+}
+
 html {
     min-height: 100%;
 }
@@ -67,6 +76,15 @@ a:hover {
     color: var(--accent);
 }
 
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+[tabindex="-1"]:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--accent) 72%, white);
+    outline-offset: 3px;
+}
+
 button,
 input,
 textarea {
@@ -92,6 +110,26 @@ button {
 button:hover {
     border-color: color-mix(in srgb, var(--accent) 65%, var(--line));
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.skip-link {
+    position: fixed;
+    top: 0.75rem;
+    left: 0.75rem;
+    z-index: 2000;
+    transform: translateY(-160%);
+    border: 1px solid color-mix(in srgb, var(--accent) 72%, white);
+    border-radius: var(--radius);
+    padding: 0.55rem 0.75rem;
+    color: #06100b;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    font-weight: 800;
+    text-decoration: none;
+    box-shadow: var(--shadow);
+}
+
+.skip-link:focus {
+    transform: translateY(0);
 }
 
 input,
@@ -220,6 +258,14 @@ textarea {
 .swatch--pink { background: #ff4fbd; }
 .swatch--purple { background: #a084ff; }
 .swatch--orange { background: #ff9f43; }
+
+.mode-toggle[aria-pressed="true"],
+.swatch[aria-pressed="true"] {
+    border-color: color-mix(in srgb, var(--accent) 80%, white);
+    box-shadow:
+        0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent),
+        0 0 18px color-mix(in srgb, var(--accent) 34%, transparent);
+}
 
 .site-shell {
     display: grid;
