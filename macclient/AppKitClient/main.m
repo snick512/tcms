@@ -113,6 +113,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 @property (nonatomic, copy) NSString *baseURLString;
 @property (nonatomic, copy) NSString *username;
 @property (nonatomic, copy) NSString *password;
+@property (nonatomic, copy) NSString *draftViewKey;
 - (NSURL *)absoluteURLForPath:(NSString *)path;
 - (void)requestAction:(NSString *)action query:(NSDictionary *)query method:(NSString *)method body:(NSDictionary *)body completion:(void (^)(NSDictionary *, NSError *))completion;
 - (void)uploadFile:(NSURL *)fileURL completion:(void (^)(NSDictionary *, NSError *))completion;
@@ -147,16 +148,29 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
         return nil;
     }
 
+    NSURLComponents *relative = [NSURLComponents componentsWithString:rawPath];
+    NSString *relativePath = relative.path.length > 0 ? relative.path : rawPath;
     if ([rawPath hasPrefix:@"/"]) {
         NSURLComponents *components = [NSURLComponents componentsWithURL:base resolvingAgainstBaseURL:NO];
-        components.path = rawPath;
-        components.query = nil;
-        components.fragment = nil;
+        components.path = relativePath;
+        components.percentEncodedQuery = relative.percentEncodedQuery;
+        components.percentEncodedFragment = relative.percentEncodedFragment;
         return components.URL;
     }
 
     NSURL *siteBase = [[base.lastPathComponent lowercaseString] isEqualToString:@"api.php"] ? [base URLByDeletingLastPathComponent] : base;
-    return [siteBase URLByAppendingPathComponent:rawPath];
+    NSURLComponents *components = [NSURLComponents componentsWithURL:siteBase resolvingAgainstBaseURL:NO];
+    NSString *basePath = components.path ?: @"";
+    if (basePath.length == 0 || [basePath isEqualToString:@"/"]) {
+        components.path = [@"/" stringByAppendingString:relativePath];
+    } else if ([basePath hasSuffix:@"/"]) {
+        components.path = [basePath stringByAppendingString:relativePath];
+    } else {
+        components.path = [basePath stringByAppendingFormat:@"/%@", relativePath];
+    }
+    components.percentEncodedQuery = relative.percentEncodedQuery;
+    components.percentEncodedFragment = relative.percentEncodedFragment;
+    return components.URL;
 }
 
 - (NSURL *)URLForAction:(NSString *)action query:(NSDictionary *)query {
@@ -284,6 +298,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 @property (nonatomic, strong) NSTextField *siteField;
 @property (nonatomic, strong) NSTextField *usernameField;
 @property (nonatomic, strong) NSSecureTextField *passwordField;
+@property (nonatomic, strong) NSSecureTextField *draftViewKeyField;
 @property (nonatomic, strong) NSTextField *autosaveField;
 @property (nonatomic, strong) NSButton *remoteAutosaveButton;
 
@@ -882,8 +897,9 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     [self.workspace addSubview:[self label:@"TCMS URL" frame:NSMakeRect(20, 640, 140, 24) font:[NSFont systemFontOfSize:13]]];
     [self.workspace addSubview:[self label:@"Username" frame:NSMakeRect(20, 596, 140, 24) font:[NSFont systemFontOfSize:13]]];
     [self.workspace addSubview:[self label:@"Password" frame:NSMakeRect(20, 552, 140, 24) font:[NSFont systemFontOfSize:13]]];
-    [self.workspace addSubview:[self label:@"Autosave Seconds" frame:NSMakeRect(20, 508, 140, 24) font:[NSFont systemFontOfSize:13]]];
-    [self.workspace addSubview:[self label:@"Version" frame:NSMakeRect(20, 424, 140, 24) font:[NSFont systemFontOfSize:13]]];
+    [self.workspace addSubview:[self label:@"Draft View Key" frame:NSMakeRect(20, 508, 140, 24) font:[NSFont systemFontOfSize:13]]];
+    [self.workspace addSubview:[self label:@"Autosave Seconds" frame:NSMakeRect(20, 464, 140, 24) font:[NSFont systemFontOfSize:13]]];
+    [self.workspace addSubview:[self label:@"Version" frame:NSMakeRect(20, 380, 140, 24) font:[NSFont systemFontOfSize:13]]];
 
     self.siteField = [self field:@"https://example.com/blog" frame:NSMakeRect(170, 638, 520, 28)];
     self.siteField.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
@@ -895,24 +911,29 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     self.passwordField.delegate = self;
     self.passwordField.autoresizingMask = NSViewMinYMargin;
     TCMSSetAccessibility(self.passwordField, @"Password", @"Password for the TCMS API.");
-    self.autosaveField = [self field:@"30" frame:NSMakeRect(170, 506, 120, 28)];
+    self.draftViewKeyField = [[NSSecureTextField alloc] initWithFrame:NSMakeRect(170, 506, 260, 28)];
+    self.draftViewKeyField.placeholderString = @"Optional draft view key";
+    self.draftViewKeyField.delegate = self;
+    self.draftViewKeyField.autoresizingMask = NSViewMinYMargin;
+    TCMSSetAccessibility(self.draftViewKeyField, @"Draft view key", @"Key appended to draft preview URLs when copying or opening draft content.");
+    self.autosaveField = [self field:@"30" frame:NSMakeRect(170, 462, 120, 28)];
     TCMSSetAccessibility(self.autosaveField, @"Autosave seconds", @"Minimum autosave interval is 10 seconds.");
     self.autosaveField.autoresizingMask = NSViewMinYMargin;
     self.remoteAutosaveButton = [NSButton checkboxWithTitle:@"Also save remotely as draft" target:nil action:nil];
-    self.remoteAutosaveButton.frame = NSMakeRect(170, 464, 260, 24);
+    self.remoteAutosaveButton.frame = NSMakeRect(170, 420, 260, 24);
     self.remoteAutosaveButton.autoresizingMask = NSViewMinYMargin;
     TCMSSetAccessibility(self.remoteAutosaveButton, @"Also save remotely as draft", @"When enabled, autosave sends a draft copy to the server.");
-    for (NSView *view in @[self.siteField, self.usernameField, self.passwordField, self.autosaveField, self.remoteAutosaveButton]) {
+    for (NSView *view in @[self.siteField, self.usernameField, self.passwordField, self.draftViewKeyField, self.autosaveField, self.remoteAutosaveButton]) {
         [self.workspace addSubview:view];
     }
-    NSTextField *versionLabel = [self label:TCMSMacClientVersion frame:NSMakeRect(170, 424, 260, 24) font:[NSFont systemFontOfSize:13]];
+    NSTextField *versionLabel = [self label:TCMSMacClientVersion frame:NSMakeRect(170, 380, 260, 24) font:[NSFont systemFontOfSize:13]];
     versionLabel.textColor = [NSColor colorWithCalibratedWhite:0.72 alpha:1];
     TCMSSetAccessibility(versionLabel, @"Mac client version", nil);
     TCMSSetAccessibilityValue(versionLabel, TCMSMacClientVersion);
     [self.workspace addSubview:versionLabel];
 
-    NSButton *saveButton = [self addButton:@"Save Settings" frame:NSMakeRect(170, 372, 120, 32) action:@selector(saveSettings)];
-    NSButton *testButton = [self addButton:@"Test Auth" frame:NSMakeRect(300, 372, 100, 32) action:@selector(testConnection)];
+    NSButton *saveButton = [self addButton:@"Save Settings" frame:NSMakeRect(170, 328, 120, 32) action:@selector(saveSettings)];
+    NSButton *testButton = [self addButton:@"Test Auth" frame:NSMakeRect(300, 328, 100, 32) action:@selector(testConnection)];
     TCMSSetAccessibility(saveButton, @"Save settings", nil);
     TCMSSetAccessibility(testButton, @"Test authentication", @"Save settings, then test the TCMS API credentials.");
     [self populateSettingsFields];
@@ -1072,6 +1093,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     self.client.baseURLString = [defaults stringForKey:@"baseURL"] ?: @"http://127.0.0.1:8097";
     self.client.username = [defaults stringForKey:@"username"] ?: @"admin";
     self.client.password = [defaults stringForKey:@"password"] ?: @"";
+    self.client.draftViewKey = [defaults stringForKey:@"draftViewKey"] ?: @"";
 }
 
 - (void)populateSettingsFields {
@@ -1079,6 +1101,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     self.siteField.stringValue = self.client.baseURLString ?: @"";
     self.usernameField.stringValue = self.client.username ?: @"";
     self.passwordField.stringValue = self.client.password ?: @"";
+    self.draftViewKeyField.stringValue = self.client.draftViewKey ?: @"";
     NSInteger interval = [defaults integerForKey:@"autosaveInterval"];
     self.autosaveField.stringValue = [NSString stringWithFormat:@"%ld", (long)(interval > 0 ? interval : 30)];
     self.remoteAutosaveButton.state = [defaults boolForKey:@"remoteAutosave"] ? NSControlStateValueOn : NSControlStateValueOff;
@@ -1088,11 +1111,13 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     self.client.baseURLString = self.siteField.stringValue;
     self.client.username = self.usernameField.stringValue;
     self.client.password = self.passwordField.stringValue;
+    self.client.draftViewKey = self.draftViewKeyField.stringValue;
     NSInteger interval = MAX(10, self.autosaveField.integerValue);
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     [defaults setObject:self.client.baseURLString forKey:@"baseURL"];
     [defaults setObject:self.client.username forKey:@"username"];
     [defaults setObject:self.client.password forKey:@"password"];
+    [defaults setObject:self.client.draftViewKey forKey:@"draftViewKey"];
     [defaults setInteger:interval forKey:@"autosaveInterval"];
     [defaults setBool:self.remoteAutosaveButton.state == NSControlStateValueOn forKey:@"remoteAutosave"];
     [self startAutosaveTimer];
@@ -1209,7 +1234,8 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 - (void)wireSettingsKeyLoop {
     self.siteField.nextKeyView = self.usernameField;
     self.usernameField.nextKeyView = self.passwordField;
-    self.passwordField.nextKeyView = self.autosaveField;
+    self.passwordField.nextKeyView = self.draftViewKeyField;
+    self.draftViewKeyField.nextKeyView = self.autosaveField;
     self.autosaveField.nextKeyView = self.remoteAutosaveButton;
     self.remoteAutosaveButton.nextKeyView = self.siteField;
     self.window.initialFirstResponder = self.siteField;
@@ -1511,24 +1537,65 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     return [self.client absoluteURLForPath:url];
 }
 
+- (NSString *)publicURLPathForContentItem:(NSDictionary *)item {
+    NSString *url = TCMSString(item[@"url"]);
+    if (url.length > 0) {
+        return url;
+    }
+
+    NSString *slug = TCMSString(item[@"slug"]);
+    if (slug.length == 0) {
+        return @"";
+    }
+    return [TCMSString(item[@"type"]) isEqualToString:@"page"]
+        ? slug
+        : [@"post/" stringByAppendingString:slug];
+}
+
+- (NSString *)URLPath:(NSString *)url bySettingQueryItem:(NSString *)name value:(NSString *)value {
+    NSString *rawURL = TCMSString(url);
+    NSString *rawName = TCMSString(name);
+    NSString *rawValue = TCMSString(value);
+    if (rawURL.length == 0 || rawName.length == 0 || rawValue.length == 0) {
+        return rawURL;
+    }
+
+    NSURLComponents *components = [NSURLComponents componentsWithString:rawURL];
+    if (!components) {
+        return rawURL;
+    }
+
+    NSMutableArray<NSURLQueryItem *> *items = [NSMutableArray array];
+    for (NSURLQueryItem *item in components.queryItems ?: @[]) {
+        if (![item.name isEqualToString:rawName]) {
+            [items addObject:item];
+        }
+    }
+    [items addObject:[NSURLQueryItem queryItemWithName:rawName value:rawValue]];
+    components.queryItems = items;
+    return components.string ?: rawURL;
+}
+
 - (NSURL *)absoluteURLForContentItem:(NSDictionary *)item {
-    NSString *status = TCMSString(item[@"status"]);
+    NSString *status = [TCMSString(item[@"status"]) lowercaseString];
     BOOL needsPreviewURL = status.length > 0 && ![status isEqualToString:@"published"];
-    NSString *url = needsPreviewURL ? TCMSString(item[@"preview_url"]) : @"";
-    if (url.length == 0 && needsPreviewURL) {
-        return nil;
-    }
-    if (url.length == 0) {
-        url = TCMSString(item[@"url"]);
-    }
-    if (url.length == 0) {
-        NSString *slug = TCMSString(item[@"slug"]);
-        if (slug.length == 0) {
+    NSString *url = @"";
+    if (needsPreviewURL) {
+        NSString *draftViewKey = [TCMSString(self.client.draftViewKey) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (draftViewKey.length > 0) {
+            url = [self URLPath:[self publicURLPathForContentItem:item] bySettingQueryItem:@"key" value:draftViewKey];
+        }
+        if (url.length == 0) {
+            url = TCMSString(item[@"preview_url"]);
+        }
+        if (url.length == 0) {
             return nil;
         }
-        url = [TCMSString(item[@"type"]) isEqualToString:@"page"]
-            ? slug
-            : [@"post/" stringByAppendingString:slug];
+    } else {
+        url = [self publicURLPathForContentItem:item];
+    }
+    if (url.length == 0) {
+        return nil;
     }
     return [self.client absoluteURLForPath:url];
 }
@@ -1702,7 +1769,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     }
     NSURL *url = [self absoluteURLForContentItem:item];
     if (!url) {
-        [self setStatus:@"Draft preview key is not configured on the server."];
+        [self setStatus:@"Draft view key is not configured in Settings or on the server."];
         return;
     }
     [self copyTextToPasteboard:url.absoluteString status:@"Content URL copied."];
@@ -1716,11 +1783,11 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     }
     NSURL *url = [self absoluteURLForContentItem:item];
     if (!url) {
-        [self setStatus:@"Draft preview key is not configured on the server."];
+        [self setStatus:@"Draft view key is not configured in Settings or on the server."];
         return;
     }
-    [NSWorkspace.sharedWorkspace openURL:url];
-    [self setStatus:@"Content URL opened."];
+    BOOL opened = [[NSWorkspace sharedWorkspace] openURL:url];
+    [self setStatus:opened ? @"Content URL opened." : @"Could not open content URL."];
 }
 
 - (void)copySelectedMediaEmbed:(id)sender {
