@@ -49,7 +49,7 @@ The native AppKit macOS 12+ client lives in `macclient/`.
 ```bash
 cd macclient
 ./build-app.sh
-open TCMSMacClient.app
+open TCMS.app
 ```
 
 Point the client at any TCMS site URL. It will call `api.php` at that site for posts, pages, media, comments, local autosave, and optional remote draft autosave.
