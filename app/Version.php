@@ -5,6 +5,6 @@ namespace NeonBlog;
 
 final class Version
 {
-    public const CMS = '0.1.21-alpha';
+    public const CMS = '0.1.22-alpha';
     public const API = 1;
 }

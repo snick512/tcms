@@ -6,6 +6,7 @@ use NeonBlog\CommentService;
 use NeonBlog\Config;
 use NeonBlog\ContentRepository;
 use NeonBlog\Database;
+use NeonBlog\Env;
 use NeonBlog\Stats;
 
 define('BLOG_ROOT', dirname(__DIR__));
@@ -37,6 +38,8 @@ if (PHP_SAPI !== 'cli' && session_status() !== PHP_SESSION_ACTIVE && !$isPublicA
         'cookie_samesite' => 'Lax',
     ]);
 }
+
+Env::load(BLOG_ROOT . '/.env');
 
 $config = Config::load(BLOG_ROOT . '/config/site.json');
 date_default_timezone_set((string) $config->get('timezone', 'UTC'));

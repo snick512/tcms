@@ -1,7 +1,7 @@
 #import <Cocoa/Cocoa.h>
 #import <AVKit/AVKit.h>
 
-static NSString * const TCMSMacClientVersion = @"2026.7.6-alpha";
+static NSString * const TCMSMacClientVersion = @"2026.7.7-alpha";
 
 static NSString *TCMSString(id value) {
     if ([value isKindOfClass:[NSString class]]) {
@@ -622,6 +622,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     listScroll.autoresizingMask = NSViewHeightSizable | NSViewMaxXMargin;
     TCMSSetAccessibility(listScroll, [NSString stringWithFormat:@"%@ list", [section capitalizedString]], @"Select a row to load it into the editor.");
     TCMSSetAccessibility(self.tableView, [NSString stringWithFormat:@"%@ table", [section capitalizedString]], @"Select a row to load it into the editor.");
+    [self configureContentContextMenu];
     self.previousPageButton = [NSButton buttonWithTitle:@"Previous" target:self action:@selector(previousContentPage)];
     self.previousPageButton.frame = NSMakeRect(20, 20, 78, 28);
     self.previousPageButton.bezelStyle = NSBezelStyleRounded;
@@ -1144,6 +1145,12 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     if (action == @selector(updateContent) || action == @selector(saveDraft) || action == @selector(publishContent)) {
         return [self isContentSection] && self.markdownView != nil;
     }
+    if (action == @selector(copySelectedContentURL:)) {
+        return [self isContentSection] && [self selectedTableItem] != nil;
+    }
+    if (action == @selector(openSelectedContent:)) {
+        return [self isContentSection] && [self selectedTableItem] != nil;
+    }
     if (action == @selector(copySelectedMediaURL:) || action == @selector(copySelectedMediaEmbed:) || action == @selector(openSelectedMedia:)) {
         return [self.section isEqualToString:@"media"] && [self selectedTableItem] != nil;
     }
@@ -1504,6 +1511,28 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     return [self.client absoluteURLForPath:url];
 }
 
+- (NSURL *)absoluteURLForContentItem:(NSDictionary *)item {
+    NSString *status = TCMSString(item[@"status"]);
+    BOOL needsPreviewURL = status.length > 0 && ![status isEqualToString:@"published"];
+    NSString *url = needsPreviewURL ? TCMSString(item[@"preview_url"]) : @"";
+    if (url.length == 0 && needsPreviewURL) {
+        return nil;
+    }
+    if (url.length == 0) {
+        url = TCMSString(item[@"url"]);
+    }
+    if (url.length == 0) {
+        NSString *slug = TCMSString(item[@"slug"]);
+        if (slug.length == 0) {
+            return nil;
+        }
+        url = [TCMSString(item[@"type"]) isEqualToString:@"page"]
+            ? slug
+            : [@"post/" stringByAppendingString:slug];
+    }
+    return [self.client absoluteURLForPath:url];
+}
+
 - (NSString *)mediaEmbedURLForItem:(NSDictionary *)item {
     NSString *url = TCMSString(item[@"url"]);
     if (url.length == 0) {
@@ -1633,6 +1662,17 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     self.tableView.menu = menu;
 }
 
+- (void)configureContentContextMenu {
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Content"];
+    NSMenuItem *copyURL = [[NSMenuItem alloc] initWithTitle:@"Copy Public URL" action:@selector(copySelectedContentURL:) keyEquivalent:@""];
+    copyURL.target = self;
+    [menu addItem:copyURL];
+    NSMenuItem *open = [[NSMenuItem alloc] initWithTitle:@"Open" action:@selector(openSelectedContent:) keyEquivalent:@""];
+    open.target = self;
+    [menu addItem:open];
+    self.tableView.menu = menu;
+}
+
 - (void)copyTextToPasteboard:(NSString *)text status:(NSString *)status {
     if (text.length == 0) {
         [self setStatus:@"Nothing to copy."];
@@ -1652,6 +1692,35 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     }
     NSURL *url = [self absoluteURLForMediaItem:item];
     [self copyTextToPasteboard:url.absoluteString ?: [self mediaEmbedURLForItem:item] status:@"Media URL copied."];
+}
+
+- (void)copySelectedContentURL:(id)sender {
+    NSDictionary *item = [self selectedTableItem];
+    if (!item) {
+        [self setStatus:@"Select a post or page first."];
+        return;
+    }
+    NSURL *url = [self absoluteURLForContentItem:item];
+    if (!url) {
+        [self setStatus:@"Draft preview key is not configured on the server."];
+        return;
+    }
+    [self copyTextToPasteboard:url.absoluteString status:@"Content URL copied."];
+}
+
+- (void)openSelectedContent:(id)sender {
+    NSDictionary *item = [self selectedTableItem];
+    if (!item) {
+        [self setStatus:@"Select a post or page first."];
+        return;
+    }
+    NSURL *url = [self absoluteURLForContentItem:item];
+    if (!url) {
+        [self setStatus:@"Draft preview key is not configured on the server."];
+        return;
+    }
+    [NSWorkspace.sharedWorkspace openURL:url];
+    [self setStatus:@"Content URL opened."];
 }
 
 - (void)copySelectedMediaEmbed:(id)sender {

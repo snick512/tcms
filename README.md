@@ -74,9 +74,11 @@ TCMS_API_ENABLED=true
 TCMS_API_USERNAME=admin
 TCMS_API_PASSWORD=change-this-password
 TCMS_API_PASSWORD_HASH=
+TCMS_DRAFT_VIEW_KEY=
 ```
 
 The Mac client authenticates with the `.env` username and password. Use `TCMS_API_PASSWORD_HASH` with `password_hash()` output instead of `TCMS_API_PASSWORD` for production.
+Set `TCMS_DRAFT_VIEW_KEY` to a private random value if you want draft posts/pages to be viewable by URL. Draft URLs use `?key=<value>`, and authenticated Mac client copy/open actions use that keyed URL automatically for draft content.
 
 ## Comments
 

@@ -108,7 +108,7 @@ final class App
             return;
         }
 
-        $item = $this->repository->find($path);
+        $item = $this->repository->find($path, $this->draftKeyIsValid());
         if ($item !== null) {
             $this->single($path, (string) $item['type']);
             return;
@@ -186,19 +186,21 @@ final class App
 
     private function single(string $slug, string $type): void
     {
-        $item = $this->repository->find($slug);
+        $item = $this->repository->find($slug, $this->draftKeyIsValid());
         if ($item === null || $item['type'] !== $type) {
             $this->render('error', ['title' => 'Not found', 'message' => 'That content is not published.'], 404, 'not_found');
             return;
         }
 
-        $approved = $this->comments->approvedFor((string) $item['slug']);
-        $captcha = $this->config->get('comments.captcha', true) ? Captcha::challenge() : ['token' => '', 'question' => ''];
+        $privateDraft = (string) $item['status'] !== 'published';
+        $approved = $privateDraft ? [] : $this->comments->approvedFor((string) $item['slug']);
+        $captcha = (!$privateDraft && $this->config->get('comments.captcha', true)) ? Captcha::challenge() : ['token' => '', 'question' => ''];
         $this->render('single', [
             'title' => $item['title'],
             'item' => $item,
             'approved_comments' => $approved,
             'captcha' => $captcha,
+            'private_draft' => $privateDraft,
         ], 200, (string) $item['type'], (string) $item['slug']);
     }
 
@@ -407,6 +409,14 @@ final class App
     private function redirect(string $url): void
     {
         header('Location: ' . $url, true, 303);
+    }
+
+    private function draftKeyIsValid(): bool
+    {
+        $configured = Env::get('TCMS_DRAFT_VIEW_KEY');
+        $provided = (string) ($_GET['key'] ?? $_GET['draft_key'] ?? '');
+
+        return $configured !== '' && $provided !== '' && hash_equals($configured, $provided);
     }
 
     private function xml(string $value): string

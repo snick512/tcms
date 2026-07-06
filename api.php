@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use NeonBlog\ContentRepository;
+use NeonBlog\Env;
 use NeonBlog\Version;
 use NeonBlog\View;
 
@@ -9,8 +10,6 @@ $app = require __DIR__ . '/app/bootstrap.php';
 $repo = $app->repository();
 $comments = $app->comments();
 $config = $app->config();
-
-tcms_load_env(BLOG_ROOT . '/.env');
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -33,6 +32,7 @@ try {
             'authenticated' => tcms_is_authenticated($config),
             'auth_required' => true,
             'credentials_configured' => tcms_credentials_configured(),
+            'draft_view_key_configured' => tcms_draft_view_key() !== '',
             'capabilities' => [
                 'content' => ['list', 'get', 'save', 'delete'],
                 'media' => ['list', 'upload'],
@@ -72,39 +72,6 @@ function tcms_payload(): array
     }
 
     return $_POST;
-}
-
-function tcms_load_env(string $path): void
-{
-    if (!is_file($path)) {
-        return;
-    }
-
-    foreach (file($path, FILE_IGNORE_NEW_LINES) ?: [] as $line) {
-        $line = trim($line);
-        if ($line === '' || str_starts_with($line, '#') || !str_contains($line, '=')) {
-            continue;
-        }
-
-        [$key, $value] = explode('=', $line, 2);
-        $key = trim($key);
-        $value = trim($value);
-        if ($key === '' || !preg_match('/^[A-Z0-9_]+$/', $key)) {
-            continue;
-        }
-        if (
-            (str_starts_with($value, '"') && str_ends_with($value, '"')) ||
-            (str_starts_with($value, "'") && str_ends_with($value, "'"))
-        ) {
-            $value = substr($value, 1, -1);
-        }
-
-        if (getenv($key) === false) {
-            putenv($key . '=' . $value);
-        }
-        $_ENV[$key] = $value;
-        $_SERVER[$key] ??= $value;
-    }
 }
 
 /** @param array<string, mixed> $data */
@@ -177,14 +144,14 @@ function tcms_configured_password_hash(): string
     return tcms_env('TCMS_API_PASSWORD_HASH');
 }
 
+function tcms_draft_view_key(): string
+{
+    return tcms_env('TCMS_DRAFT_VIEW_KEY');
+}
+
 function tcms_env(string $key): string
 {
-    $value = getenv($key);
-    if ($value === false) {
-        $value = $_ENV[$key] ?? $_SERVER[$key] ?? '';
-    }
-
-    return trim((string) $value);
+    return Env::get($key);
 }
 
 /** @return array{0: string, 1: string}|null */
@@ -314,6 +281,7 @@ function tcms_content_delete(ContentRepository $repo, array $payload): never
 /** @param array<string, mixed> $item */
 function tcms_item(array $item, bool $includeBody): array
 {
+    $url = View::itemUrl($item);
     $record = [
         'slug' => (string) ($item['slug'] ?? ''),
         'title' => (string) ($item['title'] ?? ''),
@@ -328,14 +296,26 @@ function tcms_item(array $item, bool $includeBody): array
         'cover' => (string) ($item['cover'] ?? ''),
         'allow_comments' => (bool) ($item['allow_comments'] ?? true),
         'menu_order' => (int) ($item['menu_order'] ?? 0),
-        'url' => View::itemUrl($item),
+        'url' => $url,
         'excerpt' => (string) ($item['excerpt'] ?? ''),
     ];
+    if ((string) ($item['status'] ?? '') !== 'published') {
+        $draftKey = tcms_draft_view_key();
+        if ($draftKey !== '') {
+            $record['preview_url'] = tcms_append_query($url, ['key' => $draftKey]);
+        }
+    }
     if ($includeBody) {
         $record['markdown'] = (string) ($item['markdown'] ?? '');
     }
 
     return $record;
+}
+
+/** @param array<string, string> $query */
+function tcms_append_query(string $url, array $query): string
+{
+    return $url . (str_contains($url, '?') ? '&' : '?') . http_build_query($query);
 }
 
 function tcms_media_list(): never

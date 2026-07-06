@@ -145,7 +145,7 @@ $renderPagination = static function (array $pagination, callable $url): void { ?
                     <?php endif; ?>
                 </article>
 
-                <?php if ($config->get('comments.enabled', true) && $item['allow_comments']): ?>
+                <?php if (empty($private_draft) && $config->get('comments.enabled', true) && $item['allow_comments']): ?>
                     <section class="comments" id="comments">
                         <h2>Comments</h2>
                         <?php if (empty($approved_comments)): ?>
