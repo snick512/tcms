@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use NeonBlog\ContentRepository;
+use NeonBlog\Version;
 use NeonBlog\View;
 
 $app = require __DIR__ . '/app/bootstrap.php';
@@ -25,6 +26,9 @@ try {
         tcms_json([
             'ok' => true,
             'name' => 'Ty Clifford Content Management System API',
+            'version' => Version::CMS,
+            'cms_version' => Version::CMS,
+            'api_version' => Version::API,
             'site' => $config->get('site', []),
             'authenticated' => tcms_is_authenticated($config),
             'auth_required' => true,

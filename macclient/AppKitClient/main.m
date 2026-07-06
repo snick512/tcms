@@ -1,6 +1,8 @@
 #import <Cocoa/Cocoa.h>
 #import <AVKit/AVKit.h>
 
+static NSString * const TCMSMacClientVersion = @"2026.7.6-alpha";
+
 static NSString *TCMSString(id value) {
     if ([value isKindOfClass:[NSString class]]) {
         return value;
@@ -880,6 +882,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     [self.workspace addSubview:[self label:@"Username" frame:NSMakeRect(20, 596, 140, 24) font:[NSFont systemFontOfSize:13]]];
     [self.workspace addSubview:[self label:@"Password" frame:NSMakeRect(20, 552, 140, 24) font:[NSFont systemFontOfSize:13]]];
     [self.workspace addSubview:[self label:@"Autosave Seconds" frame:NSMakeRect(20, 508, 140, 24) font:[NSFont systemFontOfSize:13]]];
+    [self.workspace addSubview:[self label:@"Version" frame:NSMakeRect(20, 424, 140, 24) font:[NSFont systemFontOfSize:13]]];
 
     self.siteField = [self field:@"https://example.com/blog" frame:NSMakeRect(170, 638, 520, 28)];
     self.siteField.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
@@ -901,9 +904,14 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     for (NSView *view in @[self.siteField, self.usernameField, self.passwordField, self.autosaveField, self.remoteAutosaveButton]) {
         [self.workspace addSubview:view];
     }
+    NSTextField *versionLabel = [self label:TCMSMacClientVersion frame:NSMakeRect(170, 424, 260, 24) font:[NSFont systemFontOfSize:13]];
+    versionLabel.textColor = [NSColor colorWithCalibratedWhite:0.72 alpha:1];
+    TCMSSetAccessibility(versionLabel, @"Mac client version", nil);
+    TCMSSetAccessibilityValue(versionLabel, TCMSMacClientVersion);
+    [self.workspace addSubview:versionLabel];
 
-    NSButton *saveButton = [self addButton:@"Save Settings" frame:NSMakeRect(170, 414, 120, 32) action:@selector(saveSettings)];
-    NSButton *testButton = [self addButton:@"Test Auth" frame:NSMakeRect(300, 414, 100, 32) action:@selector(testConnection)];
+    NSButton *saveButton = [self addButton:@"Save Settings" frame:NSMakeRect(170, 372, 120, 32) action:@selector(saveSettings)];
+    NSButton *testButton = [self addButton:@"Test Auth" frame:NSMakeRect(300, 372, 100, 32) action:@selector(testConnection)];
     TCMSSetAccessibility(saveButton, @"Save settings", nil);
     TCMSSetAccessibility(testButton, @"Test authentication", @"Save settings, then test the TCMS API credentials.");
     [self populateSettingsFields];
