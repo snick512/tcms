@@ -120,6 +120,8 @@ php cli/blog.php stats:days --days=7
 php cli/blog.php stats:search --browser=Safari --days=30
 php cli/blog.php stats:search --ip=203.0.113.10
 php cli/blog.php stats:top --field=os --limit=10
+php cli/import-stats-csv.php --source=storage/stats/visits.csv --dry-run
+php cli/import-stats-csv.php storage/stats/visits.csv
 ```
 
 ## Apache

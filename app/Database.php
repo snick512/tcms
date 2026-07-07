@@ -89,6 +89,7 @@ final class Database
         );
 
         $pdo->exec('CREATE INDEX IF NOT EXISTS visits_recorded_at_idx ON visits(recorded_at)');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS visits_request_id_idx ON visits(request_id)');
         $pdo->exec('CREATE INDEX IF NOT EXISTS visits_local_date_idx ON visits(local_date)');
         $pdo->exec('CREATE INDEX IF NOT EXISTS visits_ip_hash_idx ON visits(ip_hash)');
         $pdo->exec('CREATE INDEX IF NOT EXISTS visits_route_type_idx ON visits(route_type)');

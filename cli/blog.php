@@ -71,6 +71,7 @@ Stats:
   php cli/blog.php stats:days [--days=7]
   php cli/blog.php stats:search [term] [--days=7] [--ip=1.2.3.4] [--ip-hash=hash] [--os=macOS] [--browser=Safari] [--path=/post/slug] [--route=post] [--status=200] [--limit=50]
   php cli/blog.php stats:top --field=browser|os|path|route|referrer|device|status|ip [--days=7] [--limit=20]
+  php cli/import-stats-csv.php [storage/stats/visits.csv]
 
 TEXT;
 }

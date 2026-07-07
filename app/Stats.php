@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace NeonBlog;
 
 use DateTimeImmutable;
+use DateTimeZone;
 use InvalidArgumentException;
 use PDO;
 use Throwable;
@@ -52,15 +53,7 @@ final class Stats
             $userAgent = substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 500);
             $agent = $this->parseUserAgent($userAgent);
 
-            $statement = $this->pdo->prepare(
-                'INSERT INTO visits
-                    (recorded_at, local_date, local_time, request_id, ip_hash, method, path, route_type, slug,
-                     query, referrer, referrer_host, user_agent, browser, browser_version, os, os_version, device, status_code)
-                 VALUES
-                    (:recorded_at, :local_date, :local_time, :request_id, :ip_hash, :method, :path, :route_type, :slug,
-                     :query, :referrer, :referrer_host, :user_agent, :browser, :browser_version, :os, :os_version, :device, :status_code)'
-            );
-            $statement->execute([
+            $this->insertVisit([
                 'recorded_at' => gmdate('Y-m-d H:i:s'),
                 'local_date' => date('Y-m-d'),
                 'local_time' => date('H:i:s'),
@@ -84,6 +77,105 @@ final class Stats
         } catch (Throwable) {
             // Stats should never be the reason a page fails to render.
         }
+    }
+
+    /** @return array{read: int, imported: int, skipped: int} */
+    public function importCsv(string $path, bool $dryRun = false, bool $skipDuplicates = true): array
+    {
+        if (!is_file($path)) {
+            throw new InvalidArgumentException('Stats CSV not found: ' . $path);
+        }
+
+        $handle = fopen($path, 'rb');
+        if (!$handle) {
+            throw new InvalidArgumentException('Unable to read stats CSV: ' . $path);
+        }
+
+        $header = fgetcsv($handle, null, ',', '"', '') ?: [];
+        $header = array_map(static fn (mixed $value): string => trim((string) $value), $header);
+        if ($header === []) {
+            fclose($handle);
+            throw new InvalidArgumentException('Stats CSV does not have a header row: ' . $path);
+        }
+
+        $summary = [
+            'read' => 0,
+            'imported' => 0,
+            'skipped' => 0,
+        ];
+
+        if (!$dryRun) {
+            $this->pdo->beginTransaction();
+        }
+
+        try {
+            while (($row = fgetcsv($handle, null, ',', '"', '')) !== false) {
+                if ($row === [] || $row === [null]) {
+                    continue;
+                }
+                $record = $this->combineCsvRow($header, $row);
+                $summary['read']++;
+
+                $requestId = trim((string) ($record['request_id'] ?? ''));
+                if ($requestId === '') {
+                    $requestId = 'legacy-' . substr(hash('sha256', implode("\x1f", array_map('strval', $row))), 0, 24);
+                }
+                if ($skipDuplicates && $this->visitExists($requestId)) {
+                    $summary['skipped']++;
+                    continue;
+                }
+
+                $localDate = $this->normalizeCsvDate((string) ($record['date'] ?? ''));
+                $localTime = $this->normalizeCsvTime((string) ($record['time'] ?? ''));
+                $referrer = substr((string) ($record['referrer'] ?? ''), 0, 500);
+                $userAgent = substr((string) ($record['user_agent'] ?? ''), 0, 500);
+                $agent = $this->parseUserAgent($userAgent);
+                $method = strtoupper(trim((string) ($record['method'] ?? 'GET'))) ?: 'GET';
+                $pathValue = trim((string) ($record['path'] ?? '')) ?: '/';
+                $statusCode = (int) ($record['status_code'] ?? 200);
+                if ($statusCode < 100) {
+                    $statusCode = 200;
+                }
+
+                if (!$dryRun) {
+                    $this->insertVisit([
+                        'recorded_at' => $this->recordedAtFromLocal($localDate, $localTime),
+                        'local_date' => $localDate,
+                        'local_time' => $localTime,
+                        'request_id' => $requestId,
+                        'ip_hash' => substr((string) ($record['ip_hash'] ?? ''), 0, 128),
+                        'method' => substr($method, 0, 16),
+                        'path' => substr($pathValue, 0, 500),
+                        'route_type' => substr((string) ($record['route_type'] ?? ''), 0, 80),
+                        'slug' => substr((string) ($record['slug'] ?? ''), 0, 180),
+                        'query' => substr((string) ($record['query'] ?? ''), 0, 500),
+                        'referrer' => $referrer,
+                        'referrer_host' => $this->hostFromUrl($referrer),
+                        'user_agent' => $userAgent,
+                        'browser' => $agent['browser'],
+                        'browser_version' => $agent['browser_version'],
+                        'os' => $agent['os'],
+                        'os_version' => $agent['os_version'],
+                        'device' => $agent['device'],
+                        'status_code' => $statusCode,
+                    ]);
+                }
+                $summary['imported']++;
+            }
+
+            if (!$dryRun) {
+                $this->pdo->commit();
+            }
+        } catch (Throwable $error) {
+            if (!$dryRun && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $error;
+        } finally {
+            fclose($handle);
+        }
+
+        return $summary;
     }
 
     /** @return array<string, mixed> */
@@ -268,6 +360,41 @@ final class Stats
         return (int) $statement->fetchColumn();
     }
 
+    /** @param array<string, mixed> $data */
+    private function insertVisit(array $data): void
+    {
+        $statement = $this->pdo->prepare(
+            'INSERT INTO visits
+                (recorded_at, local_date, local_time, request_id, ip_hash, method, path, route_type, slug,
+                 query, referrer, referrer_host, user_agent, browser, browser_version, os, os_version, device, status_code)
+             VALUES
+                (:recorded_at, :local_date, :local_time, :request_id, :ip_hash, :method, :path, :route_type, :slug,
+                 :query, :referrer, :referrer_host, :user_agent, :browser, :browser_version, :os, :os_version, :device, :status_code)'
+        );
+        $statement->execute($data);
+    }
+
+    private function visitExists(string $requestId): bool
+    {
+        $statement = $this->pdo->prepare('SELECT 1 FROM visits WHERE request_id = :request_id LIMIT 1');
+        $statement->execute(['request_id' => $requestId]);
+
+        return $statement->fetchColumn() !== false;
+    }
+
+    /** @param array<int, string> $header @param array<int, mixed> $row @return array<string, mixed> */
+    private function combineCsvRow(array $header, array $row): array
+    {
+        $record = [];
+        foreach ($header as $index => $name) {
+            if ($name !== '') {
+                $record[$name] = $row[$index] ?? '';
+            }
+        }
+
+        return $record;
+    }
+
     /** @param array<int, string> $extraConditions @return array{0: string, 1: array<string, mixed>} */
     private function whereForDays(?int $days, array $extraConditions = []): array
     {
@@ -289,6 +416,38 @@ final class Stats
         $days = max(1, min(366, $days));
 
         return (new DateTimeImmutable('today'))->modify('-' . ($days - 1) . ' days')->format('Y-m-d');
+    }
+
+    private function normalizeCsvDate(string $date): string
+    {
+        $date = trim($date);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            return $date;
+        }
+
+        $timestamp = strtotime($date);
+        return $timestamp === false ? date('Y-m-d') : date('Y-m-d', $timestamp);
+    }
+
+    private function normalizeCsvTime(string $time): string
+    {
+        $time = trim($time);
+        if (preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/', $time, $matches)) {
+            return sprintf('%02d:%02d:%02d', (int) $matches[1], (int) $matches[2], (int) ($matches[3] ?? 0));
+        }
+
+        return '00:00:00';
+    }
+
+    private function recordedAtFromLocal(string $date, string $time): string
+    {
+        $timezone = new DateTimeZone(date_default_timezone_get());
+        $dateTime = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $date . ' ' . $time, $timezone);
+        if (!$dateTime) {
+            return gmdate('Y-m-d H:i:s');
+        }
+
+        return $dateTime->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
     }
 
     private function ipHash(string $ip): string
