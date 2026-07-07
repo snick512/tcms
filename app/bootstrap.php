@@ -48,10 +48,14 @@ $repository = new ContentRepository(
     BLOG_ROOT . '/bl-content/pages',
     BLOG_ROOT . '/bl-content/databases/pages.json'
 );
+$homeRepository = new ContentRepository(
+    BLOG_ROOT . '/bl-content/home',
+    BLOG_ROOT . '/bl-content/databases/home.json'
+);
 
 $pdo = Database::connect(BLOG_ROOT . '/storage/database/blog.sqlite');
 $statsPdo = Database::connectStats(BLOG_ROOT . '/storage/database/stats.sqlite');
 $comments = new CommentService($pdo, $config);
 $stats = new Stats($statsPdo, $config);
 
-return new App($config, $repository, $comments, $stats);
+return new App($config, $repository, $homeRepository, $comments, $stats);

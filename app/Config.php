@@ -146,6 +146,16 @@ final class Config
             'timezone' => 'UTC',
             'theme' => 'neon',
             'posts_per_page' => 6,
+            'homepage' => [
+                'enabled' => false,
+                'slug' => 'default',
+                'posts' => [
+                    'enabled' => true,
+                    'position' => 'below',
+                    'limit' => 3,
+                    'heading' => 'Latest posts',
+                ],
+            ],
             'comments' => [
                 'enabled' => true,
                 'moderate' => true,
@@ -158,6 +168,29 @@ final class Config
             ],
             'api' => [
                 'enabled' => true,
+            ],
+            'support' => [
+                'paypal' => [
+                    'enabled' => true,
+                    'label' => 'Donate with PayPal',
+                    'url' => '',
+                ],
+                'patreon' => [
+                    'enabled' => true,
+                    'label' => 'Join on Patreon',
+                    'url' => '',
+                ],
+            ],
+            'footer' => [
+                'enabled' => true,
+                'show_site_title' => true,
+                'text' => '',
+                'powered_by' => [
+                    'enabled' => true,
+                    'prefix' => 'Powered by',
+                    'label' => "Ty's CMS",
+                    'url' => 'https://cms.tyclifford.com',
+                ],
             ],
             'social' => [],
         ];

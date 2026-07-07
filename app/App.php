@@ -9,13 +9,15 @@ final class App
 {
     private Config $config;
     private ContentRepository $repository;
+    private ContentRepository $homeRepository;
     private CommentService $comments;
     private Stats $stats;
 
-    public function __construct(Config $config, ContentRepository $repository, CommentService $comments, Stats $stats)
+    public function __construct(Config $config, ContentRepository $repository, ContentRepository $homeRepository, CommentService $comments, Stats $stats)
     {
         $this->config = $config;
         $this->repository = $repository;
+        $this->homeRepository = $homeRepository;
         $this->comments = $comments;
         $this->stats = $stats;
         View::setBasePath($this->config->basePath());
@@ -118,6 +120,53 @@ final class App
     }
 
     private function home(int $page): void
+    {
+        if (!ContentRepository::toBool($this->config->get('homepage.enabled', false))) {
+            $this->homeListing($page);
+            return;
+        }
+
+        $slug = ContentRepository::slugify((string) $this->config->get('homepage.slug', 'default')) ?: 'default';
+        $homeItem = $this->homeRepository->find($slug, $this->draftKeyIsValid());
+        $postsEnabled = ContentRepository::toBool($this->config->get('homepage.posts.enabled', true));
+        $postLimit = max(0, (int) $this->config->get('homepage.posts.limit', $this->config->get('posts_per_page', 6)));
+        $postPosition = mb_strtolower((string) $this->config->get('homepage.posts.position', 'below'));
+        $postPosition = $postPosition === 'above' ? 'above' : 'below';
+        $result = [
+            'items' => [],
+            'pagination' => [
+                'page' => 1,
+                'per_page' => $postLimit,
+                'total' => 0,
+                'pages' => 1,
+                'has_previous' => false,
+                'has_next' => false,
+                'previous' => null,
+                'next' => null,
+                'numbers' => [1],
+            ],
+        ];
+
+        if ($postsEnabled && $postLimit > 0) {
+            $result = $this->repository->paginate($this->repository->posts(false), $page, $postLimit);
+        }
+
+        $this->render('home', [
+            'title' => $homeItem['title'] ?? (string) $this->config->get('site.title'),
+            'heading' => $homeItem['title'] ?? (string) $this->config->get('site.tagline'),
+            'homepage_item' => $homeItem,
+            'homepage_html' => $homeItem['html'] ?? '',
+            'posts_enabled' => $postsEnabled && $postLimit > 0,
+            'posts_position' => $postPosition,
+            'posts_heading' => (string) $this->config->get('homepage.posts.heading', 'Latest posts'),
+            'items' => $result['items'],
+            'pagination' => $result['pagination'],
+            'empty_message' => 'No posts have been published yet.',
+            'pagination_url' => static fn (int $target): string => $target === 1 ? View::url('') : View::url('page/' . $target),
+        ], 200, 'home', $slug);
+    }
+
+    private function homeListing(int $page): void
     {
         $perPage = (int) $this->config->get('posts_per_page', 6);
         $result = $this->repository->paginate($this->repository->posts(false), $page, $perPage);

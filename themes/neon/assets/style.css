@@ -359,6 +359,110 @@ h2 {
     max-width: 820px;
 }
 
+.homepage {
+    display: grid;
+    gap: 1.4rem;
+}
+
+.homepage__header {
+    margin-bottom: 0;
+}
+
+.homepage__content > :first-child {
+    margin-top: 0;
+}
+
+.homepage__content > :last-child {
+    margin-bottom: 0;
+}
+
+.markdown .home-callout {
+    max-width: 760px;
+    border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--line));
+    border-radius: var(--radius);
+    padding: 1rem;
+    background:
+        linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, transparent), color-mix(in srgb, var(--accent-2) 10%, transparent)),
+        color-mix(in srgb, var(--surface) 86%, transparent);
+    box-shadow: 0 18px 48px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.markdown .home-callout p {
+    margin: 0 0 0.7rem;
+}
+
+.markdown .home-callout p:last-child {
+    margin-bottom: 0;
+}
+
+.home-posts {
+    display: grid;
+    gap: 1rem;
+    margin: 0.3rem 0;
+}
+
+.section-heading {
+    display: flex;
+    gap: 1rem;
+    align-items: end;
+    justify-content: space-between;
+    border-top: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line));
+    padding-top: 1rem;
+}
+
+.section-heading h2 {
+    margin: 0;
+    color: var(--text);
+    text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.support-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.7rem;
+    align-items: center;
+}
+
+.support-button {
+    display: inline-flex;
+    gap: 0.6rem;
+    align-items: center;
+    min-height: 46px;
+    border: 1px solid color-mix(in srgb, var(--accent) 58%, var(--line));
+    border-radius: var(--radius);
+    padding: 0.7rem 0.9rem;
+    color: var(--text);
+    text-decoration: none;
+    background:
+        linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, var(--accent-2) 14%, transparent)),
+        color-mix(in srgb, var(--surface) 82%, transparent);
+    box-shadow:
+        0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent),
+        0 12px 32px color-mix(in srgb, var(--accent) 12%, transparent);
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.support-button:hover {
+    color: var(--text);
+    border-color: color-mix(in srgb, var(--accent) 82%, white);
+    box-shadow:
+        0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent),
+        0 14px 36px color-mix(in srgb, var(--accent) 20%, transparent);
+    transform: translateY(-1px);
+}
+
+.support-button svg {
+    width: 1.35rem;
+    height: 1.35rem;
+    flex: 0 0 auto;
+    color: var(--accent);
+    filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 44%, transparent));
+}
+
+.support-button span {
+    font-weight: 800;
+}
+
 .article {
     padding-bottom: 2rem;
     border-bottom: 1px solid var(--line);
@@ -421,6 +525,64 @@ h2 {
     padding-left: 1rem;
     border-left: 3px solid var(--accent);
     color: var(--muted);
+}
+
+.markdown table {
+    width: 100%;
+    margin: 1.45rem 0;
+    border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line));
+    border-collapse: separate;
+    border-spacing: 0;
+    border-radius: var(--radius);
+    overflow: hidden;
+    background:
+        linear-gradient(135deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent 46%),
+        color-mix(in srgb, var(--surface) 88%, transparent);
+    box-shadow:
+        0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent),
+        0 18px 46px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.markdown caption {
+    margin-bottom: 0.55rem;
+    color: var(--muted);
+    text-align: left;
+    font-weight: 700;
+}
+
+.markdown th,
+.markdown td {
+    padding: 0.82rem 0.95rem;
+    border-right: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+}
+
+.markdown th:last-child,
+.markdown td:last-child {
+    border-right: 0;
+}
+
+.markdown tr:last-child td {
+    border-bottom: 0;
+}
+
+.markdown thead th {
+    color: #06100b;
+    border-color: color-mix(in srgb, var(--bg) 22%, transparent);
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    font-size: 0.78rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.markdown tbody tr:nth-child(even) {
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.markdown tbody tr:hover {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .article-tags {
@@ -789,6 +951,11 @@ body.tcms-lightbox-open {
     .wide-search,
     .form-grid {
         grid-template-columns: 1fr;
+    }
+
+    .support-button {
+        width: 100%;
+        justify-content: center;
     }
 
     h1,

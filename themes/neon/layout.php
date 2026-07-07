@@ -6,16 +6,21 @@ use NeonBlog\View;
 
 $site = $config->get('site', []);
 $social = $config->get('social', []);
+$support = $config->get('support', []);
+$footer = $config->get('footer', []);
 $siteTitle = (string) ($site['title'] ?? "Ty Clifford's Content Management System");
 $titleText = isset($title) && $title !== $siteTitle ? $title . ' | ' . $siteTitle : $siteTitle;
-$description = $item['summary'] ?? $site['description'] ?? '';
 $contentItem = isset($item) && is_array($item) ? $item : null;
+$homepageItem = isset($homepage_item) && is_array($homepage_item) ? $homepage_item : null;
+$description = $contentItem['summary'] ?? $homepageItem['summary'] ?? $site['description'] ?? '';
 $baseUrl = $config->baseUrl();
 $requestPath = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? View::url('')), PHP_URL_PATH);
-$canonicalPath = $contentItem !== null ? View::itemUrl($contentItem) : ($requestPath !== '' ? $requestPath : View::url(''));
+$canonicalPath = $contentItem !== null ? View::itemUrl($contentItem) : ((($routeType ?? '') === 'home') ? View::url('') : ($requestPath !== '' ? $requestPath : View::url('')));
 $canonicalUrl = View::absoluteUrl($canonicalPath, $baseUrl);
 $openGraphType = $contentItem !== null ? 'article' : 'website';
-$openGraphImage = $contentItem !== null ? View::absoluteUrl(View::contentImage($contentItem), $baseUrl) : '';
+$openGraphImage = $contentItem !== null
+    ? View::absoluteUrl(View::contentImage($contentItem), $baseUrl)
+    : ($homepageItem !== null ? View::absoluteUrl(View::contentImage($homepageItem), $baseUrl) : '');
 $postCard = static function (array $entry): void { ?>
     <article class="post-card">
         <div class="post-card__meta">
@@ -57,6 +62,83 @@ $renderPagination = static function (array $pagination, callable $url): void { ?
         </nav>
     <?php endif; ?>
 <?php };
+$normalizeThemeUrl = static function (string $url): string {
+    $url = trim($url);
+    if (str_starts_with($url, '/') && !str_starts_with($url, '//')) {
+        return View::url(ltrim($url, '/'));
+    }
+
+    return $url;
+};
+$isExternalUrl = static function (string $url): bool {
+    return preg_match('#^[a-z][a-z0-9+.-]*:#i', $url) === 1 || str_starts_with($url, '//');
+};
+$supportIcon = static function (string $network): string {
+    if ($network === 'paypal') {
+        return '<svg viewBox="0 0 32 32" role="img" aria-hidden="true" focusable="false"><path d="M9.4 25.5h4.1l.9-5.5h3.1c4.7 0 8.1-2.6 8.8-7 .6-3.6-2-6.5-6.3-6.5H11.8L9.4 25.5Z" fill="currentColor" opacity=".45"/><path d="M6.2 27.5h4.1l.9-5.5h3.1c4.7 0 8.1-2.6 8.8-7 .6-3.6-2-6.5-6.3-6.5H8.6L6.2 27.5Zm6.1-9.1.9-6.2h2.9c1.9 0 3 .9 2.8 2.4-.3 2.4-2 3.8-4.5 3.8h-2.1Z" fill="currentColor"/></svg>';
+    }
+
+    return '<svg viewBox="0 0 32 32" role="img" aria-hidden="true" focusable="false"><path d="M7 28V4h5.8v24H7Z" fill="currentColor"/><path d="M18.8 4C15 4 12 7.1 12 10.9s3 6.9 6.8 6.9 6.8-3.1 6.8-6.9S22.6 4 18.8 4Z" fill="currentColor"/></svg>';
+};
+$supportEntries = [];
+if (is_array($support)) {
+    foreach (['paypal' => 'Donate with PayPal', 'patreon' => 'Join on Patreon'] as $network => $defaultLabel) {
+        $entry = $support[$network] ?? [];
+        if (!is_array($entry) || !ContentRepository::toBool($entry['enabled'] ?? true)) {
+            continue;
+        }
+
+        $supportUrl = trim((string) ($entry['url'] ?? ''));
+        if ($supportUrl === '') {
+            continue;
+        }
+
+        $supportEntries[] = [
+            'network' => $network,
+            'label' => (string) ($entry['label'] ?? $defaultLabel),
+            'url' => $normalizeThemeUrl($supportUrl),
+            'external' => $isExternalUrl($supportUrl),
+        ];
+    }
+}
+$renderSupportButtons = static function (string $class = '') use ($supportEntries, $supportIcon): void { ?>
+    <?php if ($supportEntries !== []): ?>
+        <div class="<?= View::e(trim('support-buttons ' . $class)) ?>" aria-label="Support links">
+            <?php foreach ($supportEntries as $entry): ?>
+                <a class="support-button support-button--<?= View::e($entry['network']) ?>" href="<?= View::e($entry['url']) ?>"<?php if ($entry['external']): ?> target="_blank" rel="noopener"<?php endif; ?> aria-label="<?= View::e($entry['label']) ?>">
+                    <?= $supportIcon((string) $entry['network']) ?>
+                    <span><?= View::e($entry['label']) ?></span>
+                </a>
+            <?php endforeach; ?>
+        </div>
+    <?php endif; ?>
+<?php };
+$renderHomePosts = static function (array $entries, array $pagination, callable $url, string $heading, string $emptyMessage) use ($postCard, $renderPagination): void { ?>
+    <section class="home-posts" aria-labelledby="home-posts-title">
+        <header class="section-heading">
+            <h2 id="home-posts-title"><?= View::e($heading) ?></h2>
+        </header>
+        <div class="post-grid">
+            <?php foreach ($entries as $entry): ?>
+                <?php $postCard($entry); ?>
+            <?php endforeach; ?>
+        </div>
+        <?php if (empty($entries)): ?>
+            <p class="empty-state" role="status"><?= View::e($emptyMessage) ?></p>
+        <?php endif; ?>
+        <?php $renderPagination($pagination, $url); ?>
+    </section>
+<?php };
+$footer = is_array($footer) ? $footer : [];
+$footerEnabled = ContentRepository::toBool($footer['enabled'] ?? true);
+$footerShowSiteTitle = ContentRepository::toBool($footer['show_site_title'] ?? true);
+$footerText = trim((string) ($footer['text'] ?? ''));
+$poweredBy = $footer['powered_by'] ?? [];
+$poweredBy = is_array($poweredBy) ? $poweredBy : [];
+$poweredByEnabled = ContentRepository::toBool($poweredBy['enabled'] ?? true);
+$poweredByPrefix = trim((string) ($poweredBy['prefix'] ?? 'Powered by'));
+$poweredByLabel = trim((string) ($poweredBy['label'] ?? "Ty's CMS"));
+$poweredByUrl = trim((string) ($poweredBy['url'] ?? 'https://cms.tyclifford.com'));
 ?><!doctype html>
 <html lang="<?= View::e($site['language'] ?? 'en') ?>">
 <head>
@@ -115,7 +197,32 @@ $renderPagination = static function (array $pagination, callable $url): void { ?
                 <div class="notice notice--<?= View::e($flash['type']) ?>" role="<?= ($flash['type'] ?? '') === 'error' ? 'alert' : 'status' ?>" aria-live="<?= ($flash['type'] ?? '') === 'error' ? 'assertive' : 'polite' ?>"><?= View::e($flash['message']) ?></div>
             <?php endif; ?>
 
-            <?php if ($template === 'listing'): ?>
+            <?php if ($template === 'home'): ?>
+                <?php
+                $homePostsEnabled = !empty($posts_enabled);
+                $homePostsPosition = ($posts_position ?? 'below') === 'above' ? 'above' : 'below';
+                ?>
+                <article class="article homepage">
+                    <header class="article__header homepage__header">
+                        <p><?= View::e($homepageItem['summary'] ?? $site['description'] ?? '') ?></p>
+                        <h1 id="page-title"><?= View::e($heading ?? $title ?? '') ?></h1>
+                    </header>
+                    <?php if ($homePostsEnabled && $homePostsPosition === 'above'): ?>
+                        <?php $renderHomePosts($items, $pagination, $pagination_url, (string) ($posts_heading ?? 'Latest posts'), (string) ($empty_message ?? 'No posts found.')); ?>
+                    <?php endif; ?>
+                    <?php if (($homepage_html ?? '') !== ''): ?>
+                        <div class="markdown homepage__content">
+                            <?= $homepage_html ?>
+                        </div>
+                    <?php else: ?>
+                        <p class="empty-state" role="status">No homepage content is published for this homepage slot yet.</p>
+                    <?php endif; ?>
+                    <?php $renderSupportButtons('homepage__support'); ?>
+                    <?php if ($homePostsEnabled && $homePostsPosition === 'below'): ?>
+                        <?php $renderHomePosts($items, $pagination, $pagination_url, (string) ($posts_heading ?? 'Latest posts'), (string) ($empty_message ?? 'No posts found.')); ?>
+                    <?php endif; ?>
+                </article>
+            <?php elseif ($template === 'listing'): ?>
                 <header class="page-heading">
                     <p><?= View::e($site['description'] ?? '') ?></p>
                     <h1 id="page-title"><?= View::e($heading ?? $title ?? '') ?></h1>
@@ -250,9 +357,29 @@ $renderPagination = static function (array $pagination, callable $url): void { ?
         </aside>
     </main>
 
-    <footer class="site-footer">
-        <span><?= View::e($site['title'] ?? "Ty Clifford's Content Management System") ?></span>
-        <span>Powered by <a href="https://cms.tyclifford.com">Ty's CMS</a>.</span>
-    </footer>
+    <?php if ($footerEnabled): ?>
+        <footer class="site-footer">
+            <?php if ($footerShowSiteTitle): ?>
+                <span><?= View::e($site['title'] ?? "Ty Clifford's Content Management System") ?></span>
+            <?php endif; ?>
+            <?php if ($footerText !== ''): ?>
+                <span><?= View::e($footerText) ?></span>
+            <?php endif; ?>
+            <?php if ($poweredByEnabled && $poweredByLabel !== ''): ?>
+                <?php
+                $poweredHref = $poweredByUrl !== '' ? $normalizeThemeUrl($poweredByUrl) : '';
+                $poweredExternal = $poweredByUrl !== '' && $isExternalUrl($poweredByUrl);
+                ?>
+                <span>
+                    <?php if ($poweredByPrefix !== ''): ?><?= View::e($poweredByPrefix) ?> <?php endif; ?>
+                    <?php if ($poweredHref !== ''): ?>
+                        <a href="<?= View::e($poweredHref) ?>"<?php if ($poweredExternal): ?> rel="noopener" target="_blank"<?php endif; ?>><?= View::e($poweredByLabel) ?></a>.
+                    <?php else: ?>
+                        <?= View::e($poweredByLabel) ?>.
+                    <?php endif; ?>
+                </span>
+            <?php endif; ?>
+        </footer>
+    <?php endif; ?>
 </body>
 </html>

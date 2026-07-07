@@ -1,0 +1,47 @@
+---
+title: Welcome to TCMS
+slug: default
+type: home
+status: published
+date: 2026-07-07T09:00:00-04:00
+modified: 2026-07-07T09:00:00-04:00
+category: Home
+tags: [home, tcms]
+summary: A configurable homepage served from bl-content/home/default, separate from posts and pages.
+author: Editor
+cover:
+allow_comments: false
+menu_order: 0
+---
+
+<section class="home-callout">
+    <p><strong>TCMS</strong> now has a dedicated homepage lane. Swap this file by changing <code>homepage.slug</code> in <code>config/site.json</code>, and keep pages/posts safely in their own folders.</p>
+    <p>This content is rendered through the same trusted pipeline as posts and pages, so Markdown, HTML, JavaScript, shortcodes, and PHP blocks can all live here when you need them.</p>
+</section>
+
+<table>
+    <thead>
+        <tr>
+            <th>Homepage piece</th>
+            <th>Configured in</th>
+            <th>Rendered from</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>Active content</td>
+            <td><code>homepage.slug</code></td>
+            <td><code>bl-content/home/default/index.txt</code></td>
+        </tr>
+        <tr>
+            <td>Post placement</td>
+            <td><code>homepage.posts.position</code></td>
+            <td>Above or below this homepage content</td>
+        </tr>
+        <tr>
+            <td>Post count</td>
+            <td><code>homepage.posts.limit</code></td>
+            <td>The latest published posts</td>
+        </tr>
+    </tbody>
+</table>

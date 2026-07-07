@@ -4,7 +4,7 @@ Options -Indexes
     RewriteEngine On
 
     RewriteRule ^(app|cli|config|macclient|storage)(/|$) - [F,L]
-    RewriteRule ^bl-content/(databases|pages|tmp)(/|$) - [F,L]
+    RewriteRule ^bl-content/(databases|home|pages|tmp)(/|$) - [F,L]
 
     RewriteCond %{REQUEST_FILENAME} -f [OR]
     RewriteCond %{REQUEST_FILENAME} -d

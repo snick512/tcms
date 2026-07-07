@@ -11,6 +11,16 @@
     "timezone": "America/New_York",
     "theme": "neon",
     "posts_per_page": 4,
+    "homepage": {
+        "enabled": true,
+        "slug": "default",
+        "posts": {
+            "enabled": true,
+            "position": "below",
+            "limit": 3,
+            "heading": "Latest from the blog"
+        }
+    },
     "comments": {
         "enabled": true,
         "moderate": true,
@@ -33,6 +43,29 @@
         "rss": {
             "label": "RSS",
             "url": "/feed.xml"
+        }
+    },
+    "support": {
+        "paypal": {
+            "enabled": true,
+            "label": "Donate with PayPal",
+            "url": ""
+        },
+        "patreon": {
+            "enabled": true,
+            "label": "Join on Patreon",
+            "url": ""
+        }
+    },
+    "footer": {
+        "enabled": true,
+        "show_site_title": true,
+        "text": "",
+        "powered_by": {
+            "enabled": true,
+            "prefix": "Powered by",
+            "label": "Ty's CMS",
+            "url": "https://cms.tyclifford.com"
         }
     }
 }

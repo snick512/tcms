@@ -10,6 +10,12 @@ if (preg_match('#/(?:\.env(?:\..*)?)$#', $path)) {
     return true;
 }
 
+if (preg_match('#^/bl-content/(?:databases|home|pages|tmp)(?:/|$)#', $path)) {
+    http_response_code(403);
+    echo 'Forbidden';
+    return true;
+}
+
 if ($path !== '/' && is_file($file)) {
     return false;
 }

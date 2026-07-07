@@ -6,6 +6,7 @@ Ty Clifford's Content Management System, or TCMS, is a dark-neon PHP blog CMS bu
 
 - Bludit-style content folders make copying or importing posts simple: `bl-content/pages/<slug>/index.txt`.
 - Trusted author rendering parses Markdown while allowing raw HTML, iframes, JavaScript, and executable PHP blocks inside posts/pages.
+- A configurable homepage can render trusted content from `bl-content/home/<slug>/index.txt` with latest posts above or below it.
 - Shortcodes are declared in `config/shortcodes.php` or `config/shortcodes.json`, including `[youtube=<id>]` and `[video poster=<poster> file=<file>]`.
 - Embed support uses `lone-embed.php` for generated full-frame HTML5 video players, while YouTube shortcodes render privacy-friendly iframe embeds.
 - The AppKit macOS 12+ client, `TCMS.app`, manages posts, pages, media, comments, autosave, API login, publishing, updates, and deletes.
@@ -17,11 +18,16 @@ TCMS uses a Bludit-style content layout:
 
 ```text
 bl-content/pages/<slug>/index.txt
+bl-content/home/<slug>/index.txt
 ```
 
 Posts and static pages are Markdown `.txt` files with front matter. Comments and visit stats live in separate SQLite databases, while site configuration and generated indexes are JSON.
 
-Post and page bodies are treated as trusted author content. Markdown is rendered while allowing raw HTML, iframes, JavaScript, and executable PHP blocks inside the `.txt` files.
+Post, page, and homepage bodies are treated as trusted author content. Markdown is rendered while allowing raw HTML, iframes, JavaScript, and executable PHP blocks inside the `.txt` files.
+
+The optional homepage feature is controlled in `config/site.json`. Set `homepage.enabled` to `true`, choose the active folder with `homepage.slug`, and control latest-post placement with `homepage.posts.position` (`above` or `below`) plus `homepage.posts.limit`.
+
+PayPal and Patreon support buttons are configured under `support.paypal` and `support.patreon`; add URLs and edit their labels there. Footer text and the powered-by link are configured under `footer`.
 
 Shortcodes are declared in `config/shortcodes.php` as a PHP array, with optional JSON overrides in `config/shortcodes.json`.
 
