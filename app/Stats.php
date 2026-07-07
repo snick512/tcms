@@ -3,14 +3,37 @@ declare(strict_types=1);
 
 namespace NeonBlog;
 
+use DateTimeImmutable;
+use InvalidArgumentException;
+use PDO;
+use Throwable;
+
 final class Stats
 {
-    private string $path;
+    private PDO $pdo;
     private Config $config;
 
-    public function __construct(string $path, Config $config)
+    /** @var array<string, string> */
+    private const TOP_FIELDS = [
+        'ip' => 'ip_hash',
+        'ip_hash' => 'ip_hash',
+        'route' => 'route_type',
+        'route_type' => 'route_type',
+        'path' => 'path',
+        'referrer' => 'referrer_host',
+        'referrer_host' => 'referrer_host',
+        'browser' => 'browser',
+        'os' => 'os',
+        'device' => 'device',
+        'status' => 'status_code',
+        'status_code' => 'status_code',
+        'method' => 'method',
+        'slug' => 'slug',
+    ];
+
+    public function __construct(PDO $pdo, Config $config)
     {
-        $this->path = $path;
+        $this->pdo = $pdo;
         $this->config = $config;
     }
 
@@ -23,22 +46,152 @@ final class Stats
             return;
         }
 
-        $dir = dirname($this->path);
-        if (!is_dir($dir)) {
-            mkdir($dir, 0775, true);
+        try {
+            $requestUri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
+            $referrer = substr((string) ($_SERVER['HTTP_REFERER'] ?? ''), 0, 500);
+            $userAgent = substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 500);
+            $agent = $this->parseUserAgent($userAgent);
+
+            $statement = $this->pdo->prepare(
+                'INSERT INTO visits
+                    (recorded_at, local_date, local_time, request_id, ip_hash, method, path, route_type, slug,
+                     query, referrer, referrer_host, user_agent, browser, browser_version, os, os_version, device, status_code)
+                 VALUES
+                    (:recorded_at, :local_date, :local_time, :request_id, :ip_hash, :method, :path, :route_type, :slug,
+                     :query, :referrer, :referrer_host, :user_agent, :browser, :browser_version, :os, :os_version, :device, :status_code)'
+            );
+            $statement->execute([
+                'recorded_at' => gmdate('Y-m-d H:i:s'),
+                'local_date' => date('Y-m-d'),
+                'local_time' => date('H:i:s'),
+                'request_id' => bin2hex(random_bytes(6)),
+                'ip_hash' => $this->ipHash($this->clientIp()),
+                'method' => substr((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'), 0, 16),
+                'path' => substr((string) (parse_url($requestUri, PHP_URL_PATH) ?: '/'), 0, 500),
+                'route_type' => substr($routeType, 0, 80),
+                'slug' => substr($slug, 0, 180),
+                'query' => substr((string) (parse_url($requestUri, PHP_URL_QUERY) ?: ''), 0, 500),
+                'referrer' => $referrer,
+                'referrer_host' => $this->hostFromUrl($referrer),
+                'user_agent' => $userAgent,
+                'browser' => $agent['browser'],
+                'browser_version' => $agent['browser_version'],
+                'os' => $agent['os'],
+                'os_version' => $agent['os_version'],
+                'device' => $agent['device'],
+                'status_code' => $statusCode,
+            ]);
+        } catch (Throwable) {
+            // Stats should never be the reason a page fails to render.
+        }
+    }
+
+    /** @return array<string, mixed> */
+    public function summary(?int $days = null): array
+    {
+        [$where, $params] = $this->whereForDays($days);
+
+        return [
+            'visits' => $this->count('SELECT COUNT(*) FROM visits' . $where, $params),
+            'unique_ips' => $this->count('SELECT COUNT(DISTINCT ip_hash) FROM visits' . $where, $params),
+            'routes' => $this->top('route', 10, $days),
+            'top_paths' => $this->top('path', 10, $days),
+            'browsers' => $this->top('browser', 10, $days),
+            'oses' => $this->top('os', 10, $days),
+            'devices' => $this->top('device', 10, $days),
+            'referrers' => $this->top('referrer', 10, $days),
+            'statuses' => $this->top('status', 10, $days),
+        ];
+    }
+
+    /** @return array<int, array{date: string, visits: int, unique_ips: int}> */
+    public function daily(int $days = 7): array
+    {
+        $days = max(1, min(366, $days));
+        $start = $this->startDateForDays($days);
+        $rows = [];
+        for ($i = 0; $i < $days; $i++) {
+            $date = (new DateTimeImmutable($start))->modify('+' . $i . ' days')->format('Y-m-d');
+            $rows[$date] = [
+                'date' => $date,
+                'visits' => 0,
+                'unique_ips' => 0,
+            ];
         }
 
-        $handle = fopen($this->path, 'ab');
-        if (!$handle) {
-            return;
+        $statement = $this->pdo->prepare(
+            'SELECT local_date, COUNT(*) AS visits, COUNT(DISTINCT ip_hash) AS unique_ips
+             FROM visits
+             WHERE local_date >= :start
+             GROUP BY local_date
+             ORDER BY local_date ASC'
+        );
+        $statement->execute(['start' => $start]);
+        foreach ($statement->fetchAll() as $row) {
+            $date = (string) ($row['local_date'] ?? '');
+            if (isset($rows[$date])) {
+                $rows[$date]['visits'] = (int) $row['visits'];
+                $rows[$date]['unique_ips'] = (int) $row['unique_ips'];
+            }
         }
 
-        flock($handle, LOCK_EX);
-        clearstatcache(true, $this->path);
-        if ((filesize($this->path) ?: 0) === 0) {
-            fputcsv($handle, [
-                'date',
-                'time',
+        return array_values($rows);
+    }
+
+    /** @param array<string, mixed> $filters @return array<int, array<string, mixed>> */
+    public function search(array $filters): array
+    {
+        $conditions = [];
+        $params = [];
+
+        $days = isset($filters['days']) ? (int) $filters['days'] : null;
+        if ($days !== null && $days > 0) {
+            $conditions[] = 'local_date >= :start_date';
+            $params['start_date'] = $this->startDateForDays($days);
+        }
+
+        if (!empty($filters['ip'])) {
+            $conditions[] = 'ip_hash = :ip_hash_from_ip';
+            $params['ip_hash_from_ip'] = $this->ipHash(trim((string) $filters['ip']));
+        }
+        if (!empty($filters['ip-hash'])) {
+            $conditions[] = 'ip_hash = :ip_hash';
+            $params['ip_hash'] = trim((string) $filters['ip-hash']);
+        }
+        if (!empty($filters['request-id'])) {
+            $conditions[] = 'request_id = :request_id';
+            $params['request_id'] = trim((string) $filters['request-id']);
+        }
+        if (!empty($filters['status'])) {
+            $conditions[] = 'status_code = :status_code';
+            $params['status_code'] = (int) $filters['status'];
+        }
+
+        $likeFilters = [
+            'os' => 'os',
+            'browser' => 'browser',
+            'path' => 'path',
+            'route' => 'route_type',
+            'route_type' => 'route_type',
+            'slug' => 'slug',
+            'method' => 'method',
+            'referrer' => 'referrer',
+            'query' => 'query',
+            'agent' => 'user_agent',
+            'user-agent' => 'user_agent',
+            'device' => 'device',
+        ];
+        foreach ($likeFilters as $option => $column) {
+            if (!empty($filters[$option])) {
+                $key = 'like_' . str_replace('-', '_', $option);
+                $conditions[] = $column . ' LIKE :' . $key;
+                $params[$key] = '%' . trim((string) $filters[$option]) . '%';
+            }
+        }
+
+        $term = trim((string) ($filters['q'] ?? $filters['term'] ?? $filters['search'] ?? ''));
+        if ($term !== '') {
+            $searchable = [
                 'request_id',
                 'ip_hash',
                 'method',
@@ -47,79 +200,190 @@ final class Stats
                 'slug',
                 'query',
                 'referrer',
+                'referrer_host',
                 'user_agent',
-                'status_code',
-            ], ',', '"', '', "\n");
+                'browser',
+                'browser_version',
+                'os',
+                'os_version',
+                'device',
+                'CAST(status_code AS TEXT)',
+            ];
+            $parts = [];
+            foreach ($searchable as $index => $column) {
+                $key = 'term_' . $index;
+                $parts[] = $column . ' LIKE :' . $key;
+                $params[$key] = '%' . $term . '%';
+            }
+            $conditions[] = '(' . implode(' OR ', $parts) . ')';
         }
 
-        $query = parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_QUERY) ?: '';
-        fputcsv($handle, [
-            date('Y-m-d'),
-            date('H:i:s'),
-            bin2hex(random_bytes(6)),
-            $this->ipHash(),
-            $_SERVER['REQUEST_METHOD'] ?? 'GET',
-            parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/',
-            $routeType,
-            $slug,
-            $query,
-            $_SERVER['HTTP_REFERER'] ?? '',
-            substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 300),
-            $statusCode,
-        ], ',', '"', '', "\n");
+        $where = $conditions === [] ? '' : ' WHERE ' . implode(' AND ', $conditions);
+        $limit = max(1, min(500, (int) ($filters['limit'] ?? 50)));
+        $statement = $this->pdo->prepare(
+            'SELECT *
+             FROM visits' . $where . '
+             ORDER BY recorded_at DESC, id DESC
+             LIMIT ' . $limit
+        );
+        $statement->execute($params);
 
-        flock($handle, LOCK_UN);
-        fclose($handle);
+        return $statement->fetchAll();
     }
 
-    /** @return array<string, mixed> */
-    public function summary(): array
+    /** @return array<string, int> */
+    public function top(string $field, int $limit = 20, ?int $days = null): array
     {
-        if (!is_file($this->path)) {
-            return [
-                'visits' => 0,
-                'routes' => [],
-                'top_paths' => [],
-            ];
+        $field = str_replace('-', '_', mb_strtolower($field));
+        $column = self::TOP_FIELDS[$field] ?? null;
+        if ($column === null) {
+            throw new InvalidArgumentException('Unknown stats field "' . $field . '".');
         }
 
-        $handle = fopen($this->path, 'rb');
-        if (!$handle) {
-            return ['visits' => 0, 'routes' => [], 'top_paths' => []];
+        [$where, $params] = $this->whereForDays($days, [$column . ' <> ""']);
+        $limit = max(1, min(100, $limit));
+        $statement = $this->pdo->prepare(
+            'SELECT ' . $column . ' AS label, COUNT(*) AS count
+             FROM visits' . $where . '
+             GROUP BY ' . $column . '
+             ORDER BY count DESC, label ASC
+             LIMIT ' . $limit
+        );
+        $statement->execute($params);
+
+        $items = [];
+        foreach ($statement->fetchAll() as $row) {
+            $items[(string) $row['label']] = (int) $row['count'];
         }
 
-        $header = fgetcsv($handle, null, ',', '"', '') ?: [];
-        $visits = 0;
-        $routes = [];
-        $paths = [];
-        while (($row = fgetcsv($handle, null, ',', '"', '')) !== false) {
-            if ($row === $header) {
-                continue;
-            }
-            $record = array_combine($header, $row);
-            if (!is_array($record)) {
-                continue;
-            }
-            $visits++;
-            $routes[$record['route_type']] = ($routes[$record['route_type']] ?? 0) + 1;
-            $paths[$record['path']] = ($paths[$record['path']] ?? 0) + 1;
+        return $items;
+    }
+
+    /** @param array<string, mixed> $params */
+    private function count(string $sql, array $params = []): int
+    {
+        $statement = $this->pdo->prepare($sql);
+        $statement->execute($params);
+
+        return (int) $statement->fetchColumn();
+    }
+
+    /** @param array<int, string> $extraConditions @return array{0: string, 1: array<string, mixed>} */
+    private function whereForDays(?int $days, array $extraConditions = []): array
+    {
+        $conditions = $extraConditions;
+        $params = [];
+        if ($days !== null && $days > 0) {
+            $conditions[] = 'local_date >= :start_date';
+            $params['start_date'] = $this->startDateForDays($days);
         }
-        fclose($handle);
-        arsort($routes);
-        arsort($paths);
 
         return [
-            'visits' => $visits,
-            'routes' => $routes,
-            'top_paths' => array_slice($paths, 0, 10, true),
+            $conditions === [] ? '' : ' WHERE ' . implode(' AND ', $conditions),
+            $params,
         ];
     }
 
-    private function ipHash(): string
+    private function startDateForDays(int $days): string
     {
-        $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? 'cli');
+        $days = max(1, min(366, $days));
+
+        return (new DateTimeImmutable('today'))->modify('-' . ($days - 1) . ' days')->format('Y-m-d');
+    }
+
+    private function ipHash(string $ip): string
+    {
         $salt = (string) $this->config->get('stats.hash_salt', 'change-me');
 
         return hash_hmac('sha256', $ip, $salt);
+    }
+
+    private function clientIp(): string
+    {
+        return trim((string) ($_SERVER['REMOTE_ADDR'] ?? 'cli')) ?: 'cli';
+    }
+
+    private function hostFromUrl(string $url): string
+    {
+        $host = parse_url($url, PHP_URL_HOST);
+
+        return is_string($host) ? strtolower($host) : '';
+    }
+
+    /** @return array{browser: string, browser_version: string, os: string, os_version: string, device: string} */
+    private function parseUserAgent(string $userAgent): array
+    {
+        $browser = 'Unknown';
+        $browserVersion = '';
+        $os = 'Unknown';
+        $osVersion = '';
+        $device = $userAgent === '' ? 'Unknown' : 'Desktop';
+
+        if (preg_match('/(googlebot|bingbot|duckduckbot|slurp|baiduspider|yandexbot|crawler|spider|bot|preview)/i', $userAgent, $matches)) {
+            $browser = ucfirst(strtolower($matches[1]));
+            $device = 'Bot';
+        } elseif (preg_match('/(?:Edg|Edge)\/([0-9.]+)/', $userAgent, $matches)) {
+            $browser = 'Edge';
+            $browserVersion = $matches[1];
+        } elseif (preg_match('/(?:OPR|Opera)\/([0-9.]+)/', $userAgent, $matches)) {
+            $browser = 'Opera';
+            $browserVersion = $matches[1];
+        } elseif (preg_match('/(?:Chrome|CriOS)\/([0-9.]+)/', $userAgent, $matches)) {
+            $browser = 'Chrome';
+            $browserVersion = $matches[1];
+        } elseif (preg_match('/(?:Firefox|FxiOS)\/([0-9.]+)/', $userAgent, $matches)) {
+            $browser = 'Firefox';
+            $browserVersion = $matches[1];
+        } elseif (preg_match('/Version\/([0-9.]+).*Safari\//', $userAgent, $matches)) {
+            $browser = 'Safari';
+            $browserVersion = $matches[1];
+        } elseif (preg_match('/MSIE\s([0-9.]+)/', $userAgent, $matches) || preg_match('/Trident\/.*rv:([0-9.]+)/', $userAgent, $matches)) {
+            $browser = 'Internet Explorer';
+            $browserVersion = $matches[1];
+        } elseif (preg_match('/curl\/([0-9.]+)/i', $userAgent, $matches)) {
+            $browser = 'curl';
+            $browserVersion = $matches[1];
+        } elseif (preg_match('/Wget\/([0-9.]+)/i', $userAgent, $matches)) {
+            $browser = 'Wget';
+            $browserVersion = $matches[1];
+        }
+
+        if (preg_match('/Windows NT ([0-9.]+)/', $userAgent, $matches)) {
+            $os = 'Windows';
+            $osVersion = 'NT ' . $matches[1];
+        } elseif (preg_match('/Android\s+([0-9.]+)/', $userAgent, $matches)) {
+            $os = 'Android';
+            $osVersion = $matches[1];
+        } elseif (preg_match('/iPhone OS\s+([0-9_]+)/', $userAgent, $matches)) {
+            $os = 'iOS';
+            $osVersion = str_replace('_', '.', $matches[1]);
+        } elseif (preg_match('/CPU OS\s+([0-9_]+)/', $userAgent, $matches)) {
+            $os = 'iPadOS';
+            $osVersion = str_replace('_', '.', $matches[1]);
+        } elseif (preg_match('/Mac OS X\s+([0-9_]+)/', $userAgent, $matches)) {
+            $os = 'macOS';
+            $osVersion = str_replace('_', '.', $matches[1]);
+        } elseif (preg_match('/CrOS\s+[^\s]+\s+([0-9.]+)/', $userAgent, $matches)) {
+            $os = 'Chrome OS';
+            $osVersion = $matches[1];
+        } elseif (str_contains($userAgent, 'Linux')) {
+            $os = 'Linux';
+        }
+
+        if ($device !== 'Bot') {
+            if (preg_match('/iPad|Tablet/i', $userAgent)) {
+                $device = 'Tablet';
+            } elseif (preg_match('/Mobile|iPhone|Android/i', $userAgent)) {
+                $device = 'Mobile';
+            }
+        }
+
+        return [
+            'browser' => substr($browser, 0, 80),
+            'browser_version' => substr($browserVersion, 0, 40),
+            'os' => substr($os, 0, 80),
+            'os_version' => substr($osVersion, 0, 40),
+            'device' => substr($device, 0, 40),
+        ];
     }
 }

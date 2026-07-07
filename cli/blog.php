@@ -31,7 +31,10 @@ try {
         'site:set' => setConfig($config, $argv),
         'social:list' => listSocial($config),
         'social:add' => addSocial($config, $argv),
-        'stats:summary' => statsSummary($stats),
+        'stats:summary' => statsSummary($stats, options($argv)),
+        'stats:days', 'stats:last7' => statsDays($stats, options($argv)),
+        'stats:search' => statsSearch($stats, $argv),
+        'stats:top' => statsTop($stats, options($argv)),
         default => fail('Unknown command "' . $command . '". Run php cli/blog.php help.'),
     };
 } catch (Throwable $error) {
@@ -62,7 +65,12 @@ Site:
   php cli/blog.php site:set site.title "My Blog"
   php cli/blog.php social:list
   php cli/blog.php social:add github "GitHub" https://github.com/example
-  php cli/blog.php stats:summary
+
+Stats:
+  php cli/blog.php stats:summary [--days=7]
+  php cli/blog.php stats:days [--days=7]
+  php cli/blog.php stats:search [term] [--days=7] [--ip=1.2.3.4] [--ip-hash=hash] [--os=macOS] [--browser=Safari] [--path=/post/slug] [--route=post] [--status=200] [--limit=50]
+  php cli/blog.php stats:top --field=browser|os|path|route|referrer|device|status|ip [--days=7] [--limit=20]
 
 TEXT;
 }
@@ -241,17 +249,99 @@ function addSocial($config, array $args): void
     line('Added social link ' . $network . '.');
 }
 
-function statsSummary($stats): void
+/** @param array<string, mixed> $opts */
+function statsSummary($stats, array $opts): void
 {
-    $summary = $stats->summary();
+    $days = isset($opts['days']) ? (int) $opts['days'] : null;
+    $summary = $stats->summary($days);
+    line($days !== null && $days > 0 ? 'Stats summary for the last ' . $days . ' days' : 'Stats summary');
     line('Visits: ' . $summary['visits']);
-    line('Routes:');
-    foreach ($summary['routes'] as $route => $count) {
-        line('  ' . $route . ': ' . $count);
+    line('Unique IP hashes: ' . $summary['unique_ips']);
+    printCounts('Routes', $summary['routes']);
+    printCounts('Top paths', $summary['top_paths']);
+    printCounts('Browsers', $summary['browsers']);
+    printCounts('Operating systems', $summary['oses']);
+    printCounts('Devices', $summary['devices']);
+    printCounts('Referrers', $summary['referrers']);
+    printCounts('Statuses', $summary['statuses']);
+}
+
+/** @param array<string, mixed> $opts */
+function statsDays($stats, array $opts): void
+{
+    $days = isset($opts['days']) ? (int) $opts['days'] : 7;
+    $rows = $stats->daily($days);
+    printf("%-12s %8s %12s\n", 'Date', 'Visits', 'Unique IPs');
+    foreach ($rows as $row) {
+        printf(
+            "%-12s %8d %12d\n",
+            $row['date'],
+            $row['visits'],
+            $row['unique_ips']
+        );
     }
-    line('Top paths:');
-    foreach ($summary['top_paths'] as $path => $count) {
-        line('  ' . $path . ': ' . $count);
+}
+
+/** @param array<int, string> $args */
+function statsSearch($stats, array $args): void
+{
+    $opts = options($args);
+    $terms = [];
+    foreach ($args as $arg) {
+        if (!str_starts_with($arg, '--')) {
+            $terms[] = $arg;
+        }
+    }
+    if ($terms !== []) {
+        $opts['q'] = implode(' ', $terms);
+    }
+
+    $rows = $stats->search($opts);
+    if ($rows === []) {
+        line('No matching visits found.');
+        return;
+    }
+
+    printf("%-19s %-3s %-7s %-10s %-12s %-12s %-8s %-16s %s\n", 'Recorded', 'St', 'Method', 'Route', 'Browser', 'OS', 'Device', 'IP hash', 'Path');
+    foreach ($rows as $row) {
+        $path = (string) $row['path'];
+        if ((string) $row['query'] !== '') {
+            $path .= '?' . $row['query'];
+        }
+        printf(
+            "%-19s %-3d %-7s %-10s %-12s %-12s %-8s %-16s %s\n",
+            $row['recorded_at'],
+            $row['status_code'],
+            $row['method'],
+            mb_substr((string) $row['route_type'], 0, 10),
+            mb_substr((string) $row['browser'], 0, 12),
+            mb_substr((string) $row['os'], 0, 12),
+            mb_substr((string) $row['device'], 0, 8),
+            mb_substr((string) $row['ip_hash'], 0, 16),
+            mb_substr($path, 0, 90)
+        );
+    }
+}
+
+/** @param array<string, mixed> $opts */
+function statsTop($stats, array $opts): void
+{
+    $field = (string) ($opts['field'] ?? 'path');
+    $limit = (int) ($opts['limit'] ?? 20);
+    $days = isset($opts['days']) ? (int) $opts['days'] : null;
+    printCounts('Top ' . $field, $stats->top($field, $limit, $days));
+}
+
+/** @param array<string, int> $counts */
+function printCounts(string $heading, array $counts): void
+{
+    line($heading . ':');
+    if ($counts === []) {
+        line('  none');
+        return;
+    }
+    foreach ($counts as $label => $count) {
+        line('  ' . $label . ': ' . $count);
     }
 }
 

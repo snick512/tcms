@@ -1,7 +1,7 @@
 #import <Cocoa/Cocoa.h>
 #import <AVKit/AVKit.h>
 
-static NSString * const TCMSMacClientVersion = @"2026.7.7-alpha";
+static NSString * const TCMSMacClientVersion = @"0.1.22.2-alpha";
 
 static NSString *TCMSString(id value) {
     if ([value isKindOfClass:[NSString class]]) {

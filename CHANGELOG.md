@@ -2,6 +2,14 @@
 
 All notable changes to Ty Clifford's Content Management System are documented here.
 
+## 2026-07-07
+
+### Changed
+
+- Bumped TCMS to `0.1.22.2-alpha`.
+- Replaced CSV visit stats with a dedicated SQLite stats database at `storage/database/stats.sqlite`.
+- Expanded `cli/blog.php` stats tools with summary windows, last-N-days output, top-value reports, and search filters for hashed IPs, browsers, operating systems, routes, paths, referrers, queries, devices, and status codes.
+
 ## 2026-07-05
 
 ### Added

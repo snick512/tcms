@@ -50,7 +50,8 @@ $repository = new ContentRepository(
 );
 
 $pdo = Database::connect(BLOG_ROOT . '/storage/database/blog.sqlite');
+$statsPdo = Database::connectStats(BLOG_ROOT . '/storage/database/stats.sqlite');
 $comments = new CommentService($pdo, $config);
-$stats = new Stats(BLOG_ROOT . '/storage/stats/visits.csv', $config);
+$stats = new Stats($statsPdo, $config);
 
 return new App($config, $repository, $comments, $stats);

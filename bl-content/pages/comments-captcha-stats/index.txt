@@ -1,5 +1,5 @@
 ---
-title: Comments, Captcha, and CSV Stats
+title: Comments, Captcha, and SQLite Stats
 slug: comments-captcha-stats
 type: post
 status: published
@@ -7,7 +7,7 @@ date: 2026-07-02T11:45:00-04:00
 modified: 2026-07-02T11:45:00-04:00
 category: Features
 tags: [comments, sqlite, stats]
-summary: Comments are stored in SQLite, protected by a math captcha and a honeypot field, while visits stream into an Excel-friendly CSV.
+summary: Comments are stored in SQLite, protected by a math captcha and a honeypot field, while visits are searchable from a dedicated stats database.
 author: Editor
 cover:
 allow_comments: true
@@ -23,4 +23,4 @@ php cli/blog.php comments:list --status=pending
 php cli/blog.php comments:approve 1
 ```
 
-Stats are written to `storage/stats/visits.csv` with date, time, path, route type, hashed IP, referrer, user agent, and status code. The file is intentionally human readable and importable into Excel.
+Stats are written to `storage/database/stats.sqlite` with date, time, path, route type, hashed IP, referrer, user agent, parsed browser, parsed OS, device, and status code. Use `php cli/blog.php stats:days --days=7`, `stats:search`, or `stats:top` to inspect traffic without reading raw storage files.

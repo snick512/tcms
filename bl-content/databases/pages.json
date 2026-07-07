@@ -1,5 +1,5 @@
 {
-    "generated_at": "2026-07-04T19:14:59-04:00",
+    "generated_at": "2026-07-07T02:55:10-04:00",
     "format": "neon-blog-pages-v1",
     "items": [
         {
@@ -44,7 +44,7 @@
         },
         {
             "slug": "comments-captcha-stats",
-            "title": "Comments, Captcha, and CSV Stats",
+            "title": "Comments, Captcha, and SQLite Stats",
             "type": "post",
             "status": "published",
             "date": "2026-07-02T11:45:00-04:00",
@@ -55,12 +55,12 @@
                 "sqlite",
                 "stats"
             ],
-            "summary": "Comments are stored in SQLite, protected by a math captcha and a honeypot field, while visits stream into an Excel-friendly CSV.",
+            "summary": "Comments are stored in SQLite, protected by a math captcha and a honeypot field, while visits are searchable from a dedicated stats database.",
             "author": "Editor",
             "cover": "",
             "allow_comments": true,
             "menu_order": 0,
-            "excerpt": "Comments are stored in SQLite, protected by a math captcha and a honeypot field, while visits stream into an Excel-friendly CSV."
+            "excerpt": "Comments are stored in SQLite, protected by a math captcha and a honeypot field, while visits are searchable from a dedicated stats database."
         },
         {
             "slug": "uses",

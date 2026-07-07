@@ -9,7 +9,7 @@ Ty Clifford's Content Management System, or TCMS, is a dark-neon PHP blog CMS bu
 - Shortcodes are declared in `config/shortcodes.php` or `config/shortcodes.json`, including `[youtube=<id>]` and `[video poster=<poster> file=<file>]`.
 - Embed support uses `lone-embed.php` for generated full-frame HTML5 video players, while YouTube shortcodes render privacy-friendly iframe embeds.
 - The AppKit macOS 12+ client, `TCMS.app`, manages posts, pages, media, comments, autosave, API login, publishing, updates, and deletes.
-- Blog essentials are included: pretty URLs, search, pagination, static pages, tags, categories, social links, moderated comments with captcha/honeypot, SQLite, JSON, and Excel-ready CSV stats.
+- Blog essentials are included: pretty URLs, search, pagination, static pages, tags, categories, social links, moderated comments with captcha/honeypot, SQLite, JSON, and searchable SQLite stats.
 
 ## Details
 
@@ -19,7 +19,7 @@ TCMS uses a Bludit-style content layout:
 bl-content/pages/<slug>/index.txt
 ```
 
-Posts and static pages are Markdown `.txt` files with front matter. Comments live in SQLite, site configuration and generated indexes are JSON, and visit stats are CSV for easy Excel import.
+Posts and static pages are Markdown `.txt` files with front matter. Comments and visit stats live in separate SQLite databases, while site configuration and generated indexes are JSON.
 
 Post and page bodies are treated as trusted author content. Markdown is rendered while allowing raw HTML, iframes, JavaScript, and executable PHP blocks inside the `.txt` files.
 
@@ -112,10 +112,14 @@ php cli/import-bludit.php /var/www/old-bludit --comments=/var/www/old-bludit/com
 
 ## Stats
 
-Visits are appended to `storage/stats/visits.csv` with a header row suitable for spreadsheet import.
+Visits are stored in `storage/database/stats.sqlite`, separate from the comments database. The CLI can summarize traffic, show the last 7 days, list top values, and search collected fields such as hashed IP, OS, browser, route, path, referrer, query, device, and status code.
 
 ```bash
 php cli/blog.php stats:summary
+php cli/blog.php stats:days --days=7
+php cli/blog.php stats:search --browser=Safari --days=30
+php cli/blog.php stats:search --ip=203.0.113.10
+php cli/blog.php stats:top --field=os --limit=10
 ```
 
 ## Apache

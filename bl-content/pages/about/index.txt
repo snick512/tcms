@@ -21,6 +21,6 @@ Posts, pages, generated indexes, comments, configuration, and stats each have a 
 - Markdown content lives in `bl-content/pages`.
 - Generated JSON indexes live in `bl-content/databases`.
 - Comments live in `storage/database/blog.sqlite`.
-- Visits live in `storage/stats/visits.csv`.
+- Visits live in `storage/database/stats.sqlite`.
 
 There is no admin dashboard. Publishing and moderation happen through `php cli/blog.php`.
