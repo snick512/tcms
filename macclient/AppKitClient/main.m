@@ -1,7 +1,7 @@
 #import <Cocoa/Cocoa.h>
 #import <AVKit/AVKit.h>
 
-static NSString * const TCMSMacClientVersion = @"0.1.22.2-alpha";
+static NSString * const TCMSMacClientVersion = @"2026.7.8-alpha";
 
 static NSString *TCMSString(id value) {
     if ([value isKindOfClass:[NSString class]]) {
@@ -282,6 +282,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 @property (nonatomic, strong) NSWindow *window;
 @property (nonatomic, strong) NSView *workspace;
 @property (nonatomic, strong) NSTextField *statusLabel;
+@property (nonatomic, strong) NSTextField *versionStatusLabel;
 @property (nonatomic, strong) NSTableView *tableView;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *tableItems;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *allTableItems;
@@ -289,6 +290,8 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 @property (nonatomic, copy) NSString *editorMarkdown;
 @property (nonatomic, copy) NSString *originalSlug;
 @property (nonatomic, copy) NSString *section;
+@property (nonatomic, copy) NSString *connectedCMSVersion;
+@property (nonatomic, copy) NSString *activeHomepageSlug;
 @property (nonatomic, assign) BOOL dirty;
 @property (nonatomic, assign) NSInteger contentListPage;
 @property (nonatomic, assign) NSInteger contentListPerPage;
@@ -301,6 +304,11 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 @property (nonatomic, strong) NSSecureTextField *draftViewKeyField;
 @property (nonatomic, strong) NSTextField *autosaveField;
 @property (nonatomic, strong) NSButton *remoteAutosaveButton;
+@property (nonatomic, strong) NSButton *homepageEnabledButton;
+@property (nonatomic, strong) NSButton *homepagePostsEnabledButton;
+@property (nonatomic, strong) NSPopUpButton *homepagePostsPositionPopup;
+@property (nonatomic, strong) NSTextField *homepagePostsLimitField;
+@property (nonatomic, strong) NSTextField *homepagePostsHeadingField;
 
 @property (nonatomic, strong) NSTextField *titleField;
 @property (nonatomic, strong) NSTextField *slugField;
@@ -344,11 +352,14 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     self.editorItem = [self blankItemOfType:@"post"];
     self.editorMarkdown = @"# Untitled\n\nStart writing here.";
     self.originalSlug = @"";
+    self.connectedCMSVersion = @"Unknown";
+    self.activeHomepageSlug = @"default";
     self.client = [TCMSAPIClient new];
     [self loadSettings];
     [self buildMenus];
     [self buildWindow];
     [self showContentSection:@"posts"];
+    [self refreshConnectedVersion];
     [self startAutosaveTimer];
     dispatch_async(dispatch_get_main_queue(), ^{
         [self refreshWindowLayout];
@@ -393,19 +404,19 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 }
 
 - (NSMutableDictionary *)blankItemOfType:(NSString *)type {
-    NSString *title = [type isEqualToString:@"page"] ? @"New Page" : @"New Post";
+    NSString *title = [type isEqualToString:@"home"] ? @"New Homepage" : ([type isEqualToString:@"page"] ? @"New Page" : @"New Post");
     return [@{
         @"title": title,
         @"slug": @"",
         @"type": type,
         @"status": @"draft",
         @"date": [[NSDate date] description],
-        @"category": @"Notes",
+        @"category": [type isEqualToString:@"home"] ? @"Home" : @"Notes",
         @"tags": @[],
         @"summary": @"",
         @"author": @"Editor",
         @"cover": @"",
-        @"allow_comments": @YES,
+        @"allow_comments": @(![type isEqualToString:@"home"]),
         @"menu_order": @0
     } mutableCopy];
 }
@@ -435,14 +446,22 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     TCMSSetAccessibility(brand, @"TCMS", @"Ty Clifford's Content Management System.");
     [sidebar addSubview:brand];
 
+    self.versionStatusLabel = [self label:@"" frame:NSMakeRect(18, 622, 154, 48) font:[NSFont systemFontOfSize:11]];
+    self.versionStatusLabel.textColor = [NSColor colorWithCalibratedWhite:0.72 alpha:1];
+    self.versionStatusLabel.lineBreakMode = NSLineBreakByWordWrapping;
+    TCMSSetAccessibility(self.versionStatusLabel, @"Version status", @"Mac client and connected TCMS versions.");
+    [sidebar addSubview:self.versionStatusLabel];
+    [self updateVersionStatusLabel];
+
     NSArray *buttons = @[
         @[@"Posts", @"posts"],
         @[@"Pages", @"pages"],
+        @[@"Home", @"home"],
         @[@"Media", @"media"],
         @[@"Comments", @"comments"],
         @[@"Settings", @"settings"]
     ];
-    CGFloat y = 620;
+    CGFloat y = 568;
     for (NSArray *entry in buttons) {
         NSButton *button = [NSButton buttonWithTitle:entry[0] target:self action:@selector(sidebarClicked:)];
         button.identifier = entry[1];
@@ -564,6 +583,8 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     NSString *target = sender.identifier;
     if ([target isEqualToString:@"posts"] || [target isEqualToString:@"pages"]) {
         [self showContentSection:target];
+    } else if ([target isEqualToString:@"home"]) {
+        [self showContentSection:@"home"];
     } else if ([target isEqualToString:@"media"]) {
         [self showMediaSection];
     } else if ([target isEqualToString:@"comments"]) {
@@ -571,6 +592,28 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     } else {
         [self showSettingsSection];
     }
+}
+
+- (void)updateVersionStatusLabel {
+    NSString *cmsVersion = self.connectedCMSVersion.length > 0 ? self.connectedCMSVersion : @"Unknown";
+    self.versionStatusLabel.stringValue = [NSString stringWithFormat:@"Mac %@\nTCMS %@", TCMSMacClientVersion, cmsVersion];
+    TCMSSetAccessibilityValue(self.versionStatusLabel, self.versionStatusLabel.stringValue);
+}
+
+- (void)refreshConnectedVersion {
+    [self.client requestAction:@"ping" query:@{} method:@"GET" body:nil completion:^(NSDictionary *json, NSError *error) {
+        if (error) {
+            self.connectedCMSVersion = @"Unknown";
+            [self updateVersionStatusLabel];
+            return;
+        }
+        NSString *version = TCMSString(json[@"cms_version"]);
+        if (version.length == 0) {
+            version = TCMSString(json[@"version"]);
+        }
+        self.connectedCMSVersion = version.length > 0 ? version : @"Unknown";
+        [self updateVersionStatusLabel];
+    }];
 }
 
 - (void)clearWorkspace {
@@ -589,6 +632,11 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     self.mediaURLCopyButton = nil;
     self.mediaEmbedCopyButton = nil;
     self.mediaPreviewURLString = nil;
+    self.homepageEnabledButton = nil;
+    self.homepagePostsEnabledButton = nil;
+    self.homepagePostsPositionPopup = nil;
+    self.homepagePostsLimitField = nil;
+    self.homepagePostsHeadingField = nil;
 }
 
 - (void)announceAccessibilityMessage:(NSString *)message {
@@ -612,31 +660,42 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 - (void)showContentSection:(NSString *)section {
     self.section = section;
     [self clearWorkspace];
-    NSString *type = [section isEqualToString:@"pages"] ? @"page" : @"post";
+    BOOL isHome = [section isEqualToString:@"home"];
+    NSString *type = isHome ? @"home" : ([section isEqualToString:@"pages"] ? @"page" : @"post");
+    NSString *sectionTitle = isHome ? @"Homepages" : [section capitalizedString];
     self.contentListPage = 1;
 
-    NSTextField *heading = [self label:[section capitalizedString] frame:NSMakeRect(20, 690, 180, 28) font:[NSFont boldSystemFontOfSize:24]];
+    NSTextField *heading = [self label:sectionTitle frame:NSMakeRect(20, 690, 180, 28) font:[NSFont boldSystemFontOfSize:24]];
     [self.workspace addSubview:heading];
-    [self configureWorkspaceAccessibilityWithTitle:[section capitalizedString] heading:heading];
+    [self configureWorkspaceAccessibilityWithTitle:sectionTitle heading:heading];
     NSButton *refreshButton = [self addButton:@"Refresh" frame:NSMakeRect(210, 690, 78, 30) action:@selector(refreshCurrentSection)];
     NSButton *newButton = [self addButton:@"New" frame:NSMakeRect(296, 690, 58, 30) action:@selector(newContent)];
     NSButton *draftButton = [self addButton:@"Draft" frame:NSMakeRect(362, 690, 70, 30) action:@selector(saveDraft)];
     NSButton *updateButton = [self addButton:@"Update" frame:NSMakeRect(440, 690, 76, 30) action:@selector(updateContent)];
     NSButton *publishButton = [self addButton:@"Publish" frame:NSMakeRect(524, 690, 78, 30) action:@selector(publishContent)];
-    NSButton *uploadMediaButton = [self addButton:@"Upload Media" frame:NSMakeRect(610, 690, 118, 30) action:@selector(uploadEditorMedia)];
-    NSButton *deleteButton = [self addButton:@"Delete" frame:NSMakeRect(736, 690, 70, 30) action:@selector(deleteContent)];
+    NSButton *activateButton = nil;
+    CGFloat uploadX = 610;
+    if (isHome) {
+        activateButton = [self addButton:@"Make Active" frame:NSMakeRect(610, 690, 104, 30) action:@selector(makeActiveHomepage)];
+        uploadX = 722;
+    }
+    NSButton *uploadMediaButton = [self addButton:@"Upload Media" frame:NSMakeRect(uploadX, 690, 118, 30) action:@selector(uploadEditorMedia)];
+    NSButton *deleteButton = [self addButton:@"Delete" frame:NSMakeRect(uploadX + 126, 690, 70, 30) action:@selector(deleteContent)];
     TCMSSetAccessibility(refreshButton, [NSString stringWithFormat:@"Refresh %@ list", section], nil);
     TCMSSetAccessibility(newButton, [NSString stringWithFormat:@"Create new %@", type], nil);
     TCMSSetAccessibility(draftButton, @"Save current content as draft", nil);
     TCMSSetAccessibility(updateButton, @"Update current content", nil);
     TCMSSetAccessibility(publishButton, @"Publish current content", nil);
+    if (activateButton) {
+        TCMSSetAccessibility(activateButton, @"Make selected homepage active", @"Switch the public homepage to the selected homepage slug.");
+    }
     TCMSSetAccessibility(uploadMediaButton, @"Upload media and insert it in the editor", nil);
-    TCMSSetAccessibility(deleteButton, @"Delete current content", @"Deletes the selected post or page after confirmation.");
+    TCMSSetAccessibility(deleteButton, @"Delete current content", @"Deletes the selected post, page, or homepage after confirmation.");
 
-    NSScrollView *listScroll = [self buildTableWithFrame:NSMakeRect(20, 56, 280, 614) columns:@[@"title", @"status"]];
+    NSScrollView *listScroll = [self buildTableWithFrame:NSMakeRect(20, 56, 280, 614) columns:isHome ? @[@"title", @"status", @"active_marker"] : @[@"title", @"status"]];
     listScroll.autoresizingMask = NSViewHeightSizable | NSViewMaxXMargin;
-    TCMSSetAccessibility(listScroll, [NSString stringWithFormat:@"%@ list", [section capitalizedString]], @"Select a row to load it into the editor.");
-    TCMSSetAccessibility(self.tableView, [NSString stringWithFormat:@"%@ table", [section capitalizedString]], @"Select a row to load it into the editor.");
+    TCMSSetAccessibility(listScroll, [NSString stringWithFormat:@"%@ list", sectionTitle], @"Select a row to load it into the editor.");
+    TCMSSetAccessibility(self.tableView, [NSString stringWithFormat:@"%@ table", sectionTitle], @"Select a row to load it into the editor.");
     [self configureContentContextMenu];
     self.previousPageButton = [NSButton buttonWithTitle:@"Previous" target:self action:@selector(previousContentPage)];
     self.previousPageButton.frame = NSMakeRect(20, 20, 78, 28);
@@ -677,49 +736,84 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 
     CGFloat left = 320;
     CGFloat width = self.workspace.bounds.size.width - left - 20;
-    self.titleField = [self field:@"Title" frame:NSMakeRect(left, 646, width - 230, 28)];
+    if (isHome) {
+        [self.workspace addSubview:[self label:@"Homepage Settings" frame:NSMakeRect(left, 650, 138, 22) font:[NSFont systemFontOfSize:13]]];
+        self.homepageEnabledButton = [NSButton checkboxWithTitle:@"Enabled" target:self action:@selector(saveHomepageSettings)];
+        self.homepageEnabledButton.frame = NSMakeRect(left + 145, 648, 92, 24);
+        self.homepagePostsEnabledButton = [NSButton checkboxWithTitle:@"Show posts" target:self action:@selector(saveHomepageSettings)];
+        self.homepagePostsEnabledButton.frame = NSMakeRect(left + 242, 648, 104, 24);
+        self.homepagePostsPositionPopup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(left + 352, 646, 88, 28)];
+        [self.homepagePostsPositionPopup addItemsWithTitles:@[@"below", @"above"]];
+        self.homepagePostsPositionPopup.target = self;
+        self.homepagePostsPositionPopup.action = @selector(saveHomepageSettings);
+        self.homepagePostsLimitField = [self field:@"Post limit" frame:NSMakeRect(left + 448, 646, 82, 28)];
+        self.homepagePostsHeadingField = [self field:@"Posts heading" frame:NSMakeRect(left + 160, 612, width - 180, 28)];
+        NSButton *saveHomeSettingsButton = [self addButton:@"Save Home Settings" frame:NSMakeRect(left, 612, 150, 30) action:@selector(saveHomepageSettings)];
+        for (NSView *view in @[self.homepageEnabledButton, self.homepagePostsEnabledButton, self.homepagePostsPositionPopup, self.homepagePostsLimitField, self.homepagePostsHeadingField]) {
+            view.autoresizingMask = NSViewMinYMargin;
+            [self.workspace addSubview:view];
+        }
+        self.homepagePostsHeadingField.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
+        TCMSSetAccessibility(self.homepageEnabledButton, @"Enable homepage feature", nil);
+        TCMSSetAccessibility(self.homepagePostsEnabledButton, @"Show latest posts on homepage", nil);
+        TCMSSetAccessibility(self.homepagePostsPositionPopup, @"Homepage posts position", @"Choose whether posts appear above or below homepage content.");
+        TCMSSetAccessibility(self.homepagePostsLimitField, @"Homepage post limit", nil);
+        TCMSSetAccessibility(self.homepagePostsHeadingField, @"Homepage posts heading", nil);
+        TCMSSetAccessibility(saveHomeSettingsButton, @"Save homepage settings", nil);
+    }
+
+    CGFloat titleY = isHome ? 574 : 646;
+    CGFloat rowStep = 38;
+    self.titleField = [self field:@"Title" frame:NSMakeRect(left, titleY, width - 230, 28)];
     self.titleField.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-    self.statusPopup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(left + width - 220, 646, 100, 28)];
+    self.statusPopup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(left + width - 220, titleY, 100, 28)];
     self.statusPopup.autoresizingMask = NSViewMinXMargin | NSViewMinYMargin;
     TCMSSetAccessibility(self.statusPopup, @"Status", @"Choose draft or published.");
     [self.statusPopup addItemsWithTitles:@[@"draft", @"published"]];
-    self.typePopup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(left + width - 110, 646, 90, 28)];
+    self.typePopup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(left + width - 110, titleY, 90, 28)];
     self.typePopup.autoresizingMask = NSViewMinXMargin | NSViewMinYMargin;
     TCMSSetAccessibility(self.typePopup, @"Content type", @"Choose post or page.");
-    [self.typePopup addItemsWithTitles:@[@"post", @"page"]];
+    [self.typePopup addItemsWithTitles:isHome ? @[@"home"] : @[@"post", @"page"]];
+    self.typePopup.enabled = !isHome;
     [self.workspace addSubview:self.titleField];
     [self.workspace addSubview:self.statusPopup];
     [self.workspace addSubview:self.typePopup];
 
-    self.slugField = [self field:@"Slug" frame:NSMakeRect(left, 608, (width / 2) - 6, 28)];
+    self.slugField = [self field:@"Slug" frame:NSMakeRect(left, titleY - rowStep, (width / 2) - 6, 28)];
     self.slugField.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-    self.categoryField = [self field:@"Category" frame:NSMakeRect(left + (width / 2) + 6, 608, (width / 2) - 26, 28)];
+    self.categoryField = [self field:@"Category" frame:NSMakeRect(left + (width / 2) + 6, titleY - rowStep, (width / 2) - 26, 28)];
     self.categoryField.autoresizingMask = NSViewMinXMargin | NSViewWidthSizable | NSViewMinYMargin;
-    self.tagsField = [self field:@"Tags" frame:NSMakeRect(left, 570, width - 20, 28)];
+    self.tagsField = [self field:@"Tags" frame:NSMakeRect(left, titleY - (rowStep * 2), width - 20, 28)];
     self.tagsField.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-    self.summaryField = [self field:@"Summary" frame:NSMakeRect(left, 532, width - 20, 28)];
+    self.summaryField = [self field:@"Summary" frame:NSMakeRect(left, titleY - (rowStep * 3), width - 20, 28)];
     self.summaryField.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-    self.authorField = [self field:@"Author" frame:NSMakeRect(left, 494, (width / 2) - 6, 28)];
+    self.authorField = [self field:@"Author" frame:NSMakeRect(left, titleY - (rowStep * 4), (width / 2) - 6, 28)];
     self.authorField.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-    self.coverField = [self field:@"Cover" frame:NSMakeRect(left + (width / 2) + 6, 494, (width / 2) - 26, 28)];
+    self.coverField = [self field:@"Cover" frame:NSMakeRect(left + (width / 2) + 6, titleY - (rowStep * 4), (width / 2) - 26, 28)];
     self.coverField.autoresizingMask = NSViewMinXMargin | NSViewWidthSizable | NSViewMinYMargin;
     self.allowCommentsButton = [NSButton checkboxWithTitle:@"Allow comments" target:self action:@selector(markDirty)];
-    self.allowCommentsButton.frame = NSMakeRect(left, 460, 180, 24);
+    self.allowCommentsButton.frame = NSMakeRect(left, titleY - (rowStep * 5) + 4, 180, 24);
     self.allowCommentsButton.autoresizingMask = NSViewMinYMargin;
     TCMSSetAccessibility(self.allowCommentsButton, @"Allow comments", @"Allow readers to leave comments on this content.");
     self.spellCheckButton = [NSButton checkboxWithTitle:@"Spell check" target:self action:@selector(editorOptionChanged:)];
-    self.spellCheckButton.frame = NSMakeRect(left + 190, 460, 120, 24);
+    self.spellCheckButton.frame = NSMakeRect(left + 190, titleY - (rowStep * 5) + 4, 120, 24);
     self.spellCheckButton.autoresizingMask = NSViewMinYMargin;
     TCMSSetAccessibility(self.spellCheckButton, @"Spell check", @"Toggle continuous spell checking in the Markdown editor.");
     self.autoCorrectButton = [NSButton checkboxWithTitle:@"Auto-correct" target:self action:@selector(editorOptionChanged:)];
-    self.autoCorrectButton.frame = NSMakeRect(left + 320, 460, 130, 24);
+    self.autoCorrectButton.frame = NSMakeRect(left + 320, titleY - (rowStep * 5) + 4, 130, 24);
     self.autoCorrectButton.autoresizingMask = NSViewMinYMargin;
     TCMSSetAccessibility(self.autoCorrectButton, @"Auto-correct", @"Toggle automatic corrections in the Markdown editor.");
+    if (isHome) {
+        self.allowCommentsButton.title = @"Homepages do not use comments";
+        self.allowCommentsButton.enabled = NO;
+        self.allowCommentsButton.state = NSControlStateValueOff;
+    }
     for (NSView *view in @[self.slugField, self.categoryField, self.tagsField, self.summaryField, self.authorField, self.coverField, self.allowCommentsButton, self.spellCheckButton, self.autoCorrectButton]) {
         [self.workspace addSubview:view];
     }
 
-    self.editorScroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(left, 20, width - 20, 430)];
+    CGFloat editorTop = titleY - (rowStep * 5) - 8;
+    self.editorScroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(left, 20, width - 20, editorTop - 20)];
     self.editorScroll.borderType = NSBezelBorder;
     self.editorScroll.hasVerticalScroller = YES;
     self.editorScroll.hasHorizontalScroller = NO;
@@ -747,7 +841,12 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     self.originalSlug = @"";
     [self loadEditorFields];
     [self wireEditorKeyLoop];
-    [self refreshContentType:type];
+    if (isHome) {
+        [self refreshHomepageSettings];
+        [self refreshHomeContent];
+    } else {
+        [self refreshContentType:type];
+    }
     [self refreshWindowLayout];
 }
 
@@ -1009,7 +1108,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 
 - (NSString *)contentListStatusMessageForType:(NSString *)type {
     NSInteger total = self.allTableItems.count;
-    NSString *noun = [type isEqualToString:@"media"] ? @"media items" : ([type isEqualToString:@"page"] ? @"pages" : @"posts");
+    NSString *noun = [type isEqualToString:@"media"] ? @"media items" : ([type isEqualToString:@"home"] ? @"homepages" : ([type isEqualToString:@"page"] ? @"pages" : @"posts"));
     if (total == 0) {
         return [NSString stringWithFormat:@"No %@ found.", noun];
     }
@@ -1022,6 +1121,9 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 - (NSString *)currentListStatusMessage {
     if ([self.section isEqualToString:@"media"]) {
         return [self contentListStatusMessageForType:@"media"];
+    }
+    if ([self.section isEqualToString:@"home"]) {
+        return [self contentListStatusMessageForType:@"home"];
     }
     return [self contentListStatusMessageForType:[self.section isEqualToString:@"pages"] ? @"page" : @"post"];
 }
@@ -1083,6 +1185,8 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     NSDictionary *item = self.tableItems[row];
     if ([self.section isEqualToString:@"posts"] || [self.section isEqualToString:@"pages"]) {
         [self loadContentSlug:TCMSString(item[@"slug"])];
+    } else if ([self.section isEqualToString:@"home"]) {
+        [self loadHomeSlug:TCMSString(item[@"slug"])];
     } else if ([self.section isEqualToString:@"media"]) {
         [self previewMediaItem:item];
     }
@@ -1125,7 +1229,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 }
 
 - (BOOL)isContentSection {
-    return [self.section isEqualToString:@"posts"] || [self.section isEqualToString:@"pages"];
+    return [self.section isEqualToString:@"posts"] || [self.section isEqualToString:@"pages"] || [self.section isEqualToString:@"home"];
 }
 
 - (void)showSettingsFromMenu:(id)sender {
@@ -1214,7 +1318,16 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 - (void)wireEditorKeyLoop {
     self.previousPageButton.nextKeyView = self.nextPageButton;
     self.nextPageButton.nextKeyView = self.perPagePopup;
-    self.perPagePopup.nextKeyView = self.titleField;
+    if ([self.section isEqualToString:@"home"] && self.homepageEnabledButton) {
+        self.perPagePopup.nextKeyView = self.homepageEnabledButton;
+        self.homepageEnabledButton.nextKeyView = self.homepagePostsEnabledButton;
+        self.homepagePostsEnabledButton.nextKeyView = self.homepagePostsPositionPopup;
+        self.homepagePostsPositionPopup.nextKeyView = self.homepagePostsLimitField;
+        self.homepagePostsLimitField.nextKeyView = self.homepagePostsHeadingField;
+        self.homepagePostsHeadingField.nextKeyView = self.titleField;
+    } else {
+        self.perPagePopup.nextKeyView = self.titleField;
+    }
     self.titleField.nextKeyView = self.statusPopup;
     self.statusPopup.nextKeyView = self.typePopup;
     self.typePopup.nextKeyView = self.slugField;
@@ -1244,6 +1357,14 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 - (void)testConnection {
     [self saveSettings];
     [self.client requestAction:@"ping" query:@{} method:@"GET" body:nil completion:^(NSDictionary *json, NSError *error) {
+        if (!error) {
+            NSString *version = TCMSString(json[@"cms_version"]);
+            if (version.length == 0) {
+                version = TCMSString(json[@"version"]);
+            }
+            self.connectedCMSVersion = version.length > 0 ? version : @"Unknown";
+            [self updateVersionStatusLabel];
+        }
         [self setStatus:error ? error.localizedDescription : [NSString stringWithFormat:@"Connected. Authenticated: %@", [json[@"authenticated"] boolValue] ? @"yes" : @"no"]];
     }];
 }
@@ -1253,6 +1374,9 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
         [self refreshContentType:@"post"];
     } else if ([self.section isEqualToString:@"pages"]) {
         [self refreshContentType:@"page"];
+    } else if ([self.section isEqualToString:@"home"]) {
+        [self refreshHomepageSettings];
+        [self refreshHomeContent];
     } else if ([self.section isEqualToString:@"media"]) {
         [self refreshMedia];
     } else if ([self.section isEqualToString:@"comments"]) {
@@ -1291,10 +1415,117 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     }];
 }
 
+- (void)refreshHomeContent {
+    [self.client requestAction:@"home.list" query:@{} method:@"GET" body:nil completion:^(NSDictionary *json, NSError *error) {
+        if (error) {
+            [self setStatus:error.localizedDescription];
+            return;
+        }
+        NSDictionary *settings = [json[@"settings"] isKindOfClass:[NSDictionary class]] ? json[@"settings"] : @{};
+        [self applyHomepageSettings:settings];
+        NSArray *items = [json[@"items"] isKindOfClass:[NSArray class]] ? json[@"items"] : @[];
+        self.allTableItems = [NSMutableArray arrayWithArray:items];
+        [self applyContentListPagination];
+        [self setStatus:[self contentListStatusMessageForType:@"home"]];
+    }];
+}
+
+- (void)loadHomeSlug:(NSString *)slug {
+    if (slug.length == 0) {
+        return;
+    }
+    [self.client requestAction:@"home.get" query:@{@"slug": slug} method:@"GET" body:nil completion:^(NSDictionary *json, NSError *error) {
+        if (error) {
+            [self setStatus:error.localizedDescription];
+            return;
+        }
+        self.editorItem = [json[@"item"] mutableCopy];
+        self.editorMarkdown = TCMSString(self.editorItem[@"markdown"]);
+        self.originalSlug = TCMSString(self.editorItem[@"slug"]);
+        self.dirty = NO;
+        [self loadEditorFields];
+        [self setStatus:[NSString stringWithFormat:@"Loaded homepage %@.", TCMSString(self.editorItem[@"title"])]];
+    }];
+}
+
+- (void)refreshHomepageSettings {
+    [self.client requestAction:@"homepage.get" query:@{} method:@"GET" body:nil completion:^(NSDictionary *json, NSError *error) {
+        if (error) {
+            [self setStatus:error.localizedDescription];
+            return;
+        }
+        NSDictionary *settings = [json[@"settings"] isKindOfClass:[NSDictionary class]] ? json[@"settings"] : @{};
+        [self applyHomepageSettings:settings];
+    }];
+}
+
+- (void)applyHomepageSettings:(NSDictionary *)settings {
+    if (![settings isKindOfClass:[NSDictionary class]]) {
+        return;
+    }
+    self.activeHomepageSlug = TCMSString(settings[@"slug"]).length ? TCMSString(settings[@"slug"]) : @"default";
+    NSDictionary *posts = [settings[@"posts"] isKindOfClass:[NSDictionary class]] ? settings[@"posts"] : @{};
+    self.homepageEnabledButton.state = [settings[@"enabled"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
+    self.homepagePostsEnabledButton.state = [posts[@"enabled"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
+    NSString *position = TCMSString(posts[@"position"]).length ? TCMSString(posts[@"position"]) : @"below";
+    [self.homepagePostsPositionPopup selectItemWithTitle:position];
+    self.homepagePostsLimitField.stringValue = TCMSString(posts[@"limit"]).length ? TCMSString(posts[@"limit"]) : @"0";
+    self.homepagePostsHeadingField.stringValue = TCMSString(posts[@"heading"]);
+}
+
+- (NSDictionary *)homepageSettingsPayloadWithSlug:(NSString *)slug {
+    NSString *activeSlug = slug.length > 0 ? slug : (self.activeHomepageSlug.length > 0 ? self.activeHomepageSlug : TCMSString(self.editorItem[@"slug"]));
+    if (activeSlug.length == 0) {
+        activeSlug = @"default";
+    }
+    return @{
+        @"enabled": @(self.homepageEnabledButton.state == NSControlStateValueOn),
+        @"slug": activeSlug,
+        @"posts": @{
+            @"enabled": @(self.homepagePostsEnabledButton.state == NSControlStateValueOn),
+            @"position": self.homepagePostsPositionPopup.titleOfSelectedItem ?: @"below",
+            @"limit": @(MAX(0, self.homepagePostsLimitField.integerValue)),
+            @"heading": self.homepagePostsHeadingField.stringValue ?: @""
+        }
+    };
+}
+
+- (void)saveHomepageSettings {
+    [self saveHomepageSettingsWithSlug:self.activeHomepageSlug.length > 0 ? self.activeHomepageSlug : nil refresh:YES];
+}
+
+- (void)saveHomepageSettingsWithSlug:(NSString *)slug refresh:(BOOL)refresh {
+    NSDictionary *body = @{@"settings": [self homepageSettingsPayloadWithSlug:slug]};
+    [self.client requestAction:@"homepage.save" query:@{} method:@"POST" body:body completion:^(NSDictionary *json, NSError *error) {
+        if (error) {
+            [self setStatus:error.localizedDescription];
+            return;
+        }
+        NSDictionary *settings = [json[@"settings"] isKindOfClass:[NSDictionary class]] ? json[@"settings"] : @{};
+        [self applyHomepageSettings:settings];
+        [self setStatus:@"Homepage settings saved."];
+        if (refresh) {
+            [self refreshHomeContent];
+        }
+    }];
+}
+
+- (void)makeActiveHomepage {
+    NSString *slug = TCMSString(self.editorItem[@"slug"]);
+    if (slug.length == 0) {
+        [self setStatus:@"Save this homepage before making it active."];
+        return;
+    }
+    self.homepageEnabledButton.state = NSControlStateValueOn;
+    [self saveHomepageSettingsWithSlug:slug refresh:YES];
+}
+
 - (void)newContent {
-    NSString *type = [self.section isEqualToString:@"pages"] ? @"page" : @"post";
+    NSString *type = [self.section isEqualToString:@"home"] ? @"home" : ([self.section isEqualToString:@"pages"] ? @"page" : @"post");
     self.editorItem = [self blankItemOfType:type];
-    self.editorMarkdown = [NSString stringWithFormat:@"# %@\n\nStart writing here.", TCMSString(self.editorItem[@"title"])];
+    self.editorMarkdown = [type isEqualToString:@"home"]
+        ? @"<section>\n    <p>Start building this homepage here.</p>\n</section>"
+        : [NSString stringWithFormat:@"# %@\n\nStart writing here.", TCMSString(self.editorItem[@"title"])];
     self.originalSlug = @"";
     [self loadEditorFields];
     [self markDirty];
@@ -1316,22 +1547,23 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 
 - (NSMutableDictionary *)editorPayloadItemWithStatus:(NSString *)status {
     NSMutableDictionary *item = [self.editorItem mutableCopy] ?: [NSMutableDictionary dictionary];
+    BOOL isHome = [self.section isEqualToString:@"home"];
     item[@"title"] = self.titleField.stringValue;
     item[@"slug"] = self.slugField.stringValue;
-    item[@"type"] = self.typePopup.titleOfSelectedItem ?: @"post";
+    item[@"type"] = isHome ? @"home" : (self.typePopup.titleOfSelectedItem ?: @"post");
     item[@"status"] = status ?: (self.statusPopup.titleOfSelectedItem ?: @"draft");
     item[@"category"] = self.categoryField.stringValue;
     item[@"tags"] = TCMSTagsFromString(self.tagsField.stringValue);
     item[@"summary"] = self.summaryField.stringValue;
     item[@"author"] = self.authorField.stringValue;
     item[@"cover"] = self.coverField.stringValue;
-    item[@"allow_comments"] = @(self.allowCommentsButton.state == NSControlStateValueOn);
+    item[@"allow_comments"] = @(isHome ? NO : self.allowCommentsButton.state == NSControlStateValueOn);
     return item;
 }
 
 - (NSString *)contentKindForItem:(NSDictionary *)item capitalized:(BOOL)capitalized {
     NSString *type = [TCMSString(item[@"type"]) lowercaseString];
-    NSString *kind = [type isEqualToString:@"page"] ? @"page" : @"post";
+    NSString *kind = [type isEqualToString:@"home"] ? @"homepage" : ([type isEqualToString:@"page"] ? @"page" : @"post");
     return capitalized ? [kind capitalizedString] : kind;
 }
 
@@ -1421,11 +1653,12 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 - (void)saveContentWithStatus:(NSString *)status message:(NSString *)message confirmationTitle:(NSString *)confirmationTitle confirmationAction:(NSString *)confirmationAction quiet:(BOOL)quiet {
     if (![self isContentSection] || !self.markdownView) {
         if (!quiet) {
-            [self setStatus:@"Open Posts or Pages to save content."];
+            [self setStatus:@"Open Posts, Pages, or Home to save content."];
         }
         return;
     }
 
+    BOOL isHome = [self.section isEqualToString:@"home"];
     NSMutableDictionary *item = [self editorPayloadItemWithStatus:status];
     NSString *submittedMarkdown = quiet
         ? (self.markdownView.textStorage.string ?: self.markdownView.string ?: @"")
@@ -1438,7 +1671,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
         @"body": submittedMarkdown,
         @"metadata": item
     };
-    [self.client requestAction:@"content.save" query:@{} method:@"POST" body:body completion:^(NSDictionary *json, NSError *error) {
+    [self.client requestAction:isHome ? @"home.save" : @"content.save" query:@{} method:@"POST" body:body completion:^(NSDictionary *json, NSError *error) {
         if (error) {
             if (!quiet) {
                 [self setStatus:error.localizedDescription];
@@ -1460,7 +1693,11 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
             [self loadEditorFields];
         }
         if (!quiet) {
-            [self refreshContentType:TCMSString(self.editorItem[@"type"]).length ? TCMSString(self.editorItem[@"type"]) : @"post"];
+            if (isHome) {
+                [self refreshHomeContent];
+            } else {
+                [self refreshContentType:TCMSString(self.editorItem[@"type"]).length ? TCMSString(self.editorItem[@"type"]) : @"post"];
+            }
             [self setStatus:serverEchoedSubmittedMarkdown ? (message ?: @"Content saved.") : @"Server response did not include the updated Markdown. Editor changes preserved."];
         }
         if (!quiet && serverEchoedSubmittedMarkdown && confirmationTitle.length > 0) {
@@ -1483,7 +1720,8 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
         if (!confirmed) {
             return;
         }
-        [self.client requestAction:@"content.delete" query:@{} method:@"POST" body:@{@"slug": slug} completion:^(NSDictionary *json, NSError *error) {
+        BOOL isHome = [self.section isEqualToString:@"home"];
+        [self.client requestAction:isHome ? @"home.delete" : @"content.delete" query:@{} method:@"POST" body:@{@"slug": slug} completion:^(NSDictionary *json, NSError *error) {
             if (error) {
                 [self setStatus:error.localizedDescription];
                 return;
@@ -1536,7 +1774,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 
 - (void)uploadEditorMedia {
     if (![self isContentSection] || !self.markdownView) {
-        [self setStatus:@"Open Posts or Pages to insert media."];
+        [self setStatus:@"Open Posts, Pages, or Home to insert media."];
         return;
     }
 
@@ -1563,6 +1801,9 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     NSString *url = TCMSString(item[@"url"]);
     if (url.length > 0) {
         return url;
+    }
+    if ([TCMSString(item[@"type"]) isEqualToString:@"home"]) {
+        return @"";
     }
 
     NSString *slug = TCMSString(item[@"slug"]);
@@ -1786,7 +2027,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 - (void)copySelectedContentURL:(id)sender {
     NSDictionary *item = [self selectedTableItem];
     if (!item) {
-        [self setStatus:@"Select a post or page first."];
+        [self setStatus:@"Select a post, page, or homepage first."];
         return;
     }
     NSURL *url = [self absoluteURLForContentItem:item];
@@ -1800,7 +2041,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 - (void)openSelectedContent:(id)sender {
     NSDictionary *item = [self selectedTableItem];
     if (!item) {
-        [self setStatus:@"Select a post or page first."];
+        [self setStatus:@"Select a post, page, or homepage first."];
         return;
     }
     NSURL *url = [self absoluteURLForContentItem:item];

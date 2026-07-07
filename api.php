@@ -8,6 +8,7 @@ use NeonBlog\View;
 
 $app = require __DIR__ . '/app/bootstrap.php';
 $repo = $app->repository();
+$homeRepo = $app->homeRepository();
 $comments = $app->comments();
 $config = $app->config();
 
@@ -35,6 +36,7 @@ try {
             'draft_view_key_configured' => tcms_draft_view_key() !== '',
             'capabilities' => [
                 'content' => ['list', 'get', 'save', 'delete'],
+                'home' => ['list', 'get', 'save', 'delete', 'settings'],
                 'media' => ['list', 'upload'],
                 'comments' => ['list', 'status', 'delete'],
             ],
@@ -51,6 +53,12 @@ try {
         'content.get' => tcms_content_get($repo),
         'content.save' => tcms_content_save($repo, $payload),
         'content.delete' => tcms_content_delete($repo, $payload),
+        'home.list' => tcms_home_list($homeRepo, $config),
+        'home.get' => tcms_home_get($homeRepo, $config),
+        'home.save' => tcms_home_save($homeRepo, $config, $payload),
+        'home.delete' => tcms_home_delete($homeRepo, $config, $payload),
+        'homepage.get' => tcms_homepage_get($config),
+        'homepage.save' => tcms_homepage_save($config, $payload),
         'media.list' => tcms_media_list(),
         'media.upload' => tcms_media_upload($payload),
         'comments.list' => tcms_comments_list($comments),
@@ -278,14 +286,191 @@ function tcms_content_delete(ContentRepository $repo, array $payload): never
     tcms_json(['ok' => $repo->delete($slug)]);
 }
 
-/** @param array<string, mixed> $item */
-function tcms_item(array $item, bool $includeBody): array
+function tcms_home_list(ContentRepository $homeRepo, $config): never
 {
-    $url = View::itemUrl($item);
+    $activeSlug = ContentRepository::slugify((string) $config->get('homepage.slug', 'default'));
+    $items = $homeRepo->all(true);
+
+    tcms_json([
+        'ok' => true,
+        'settings' => tcms_homepage_settings($config),
+        'items' => array_map(static function (array $item) use ($activeSlug): array {
+            return tcms_item($item, false, (string) ($item['slug'] ?? '') === $activeSlug);
+        }, $items),
+    ]);
+}
+
+function tcms_home_get(ContentRepository $homeRepo, $config): never
+{
+    $slug = (string) ($_GET['slug'] ?? '');
+    if ($slug === '') {
+        tcms_error('A homepage slug is required.');
+    }
+
+    $item = $homeRepo->find($slug, true);
+    if ($item === null) {
+        tcms_error('Homepage not found: ' . $slug, 404);
+    }
+
+    $activeSlug = ContentRepository::slugify((string) $config->get('homepage.slug', 'default'));
+    tcms_json(['ok' => true, 'item' => tcms_item($item, true, (string) ($item['slug'] ?? '') === $activeSlug)]);
+}
+
+/** @param array<string, mixed> $payload */
+function tcms_home_save(ContentRepository $homeRepo, $config, array $payload): never
+{
+    $metadata = is_array($payload['metadata'] ?? null) ? $payload['metadata'] : [];
+    $slug = (string) ($payload['slug'] ?? $metadata['slug'] ?? '');
+    $originalSlug = (string) ($payload['original_slug'] ?? $payload['originalSlug'] ?? '');
+    $existing = $originalSlug !== '' ? $homeRepo->find($originalSlug, true) : ($slug !== '' ? $homeRepo->find($slug, true) : null);
+    if (array_key_exists('markdown', $payload)) {
+        $markdown = (string) $payload['markdown'];
+    } elseif (array_key_exists('content', $payload)) {
+        $markdown = (string) $payload['content'];
+    } elseif (array_key_exists('body', $payload)) {
+        $markdown = (string) $payload['body'];
+    } else {
+        $markdown = (string) ($existing['markdown'] ?? '');
+    }
+
+    $allowed = [
+        'title', 'slug', 'status', 'date', 'category', 'tags', 'summary',
+        'author', 'cover', 'menu_order',
+    ];
+    $clean = [];
+    foreach ($allowed as $key) {
+        if (array_key_exists($key, $metadata)) {
+            $clean[$key] = $metadata[$key];
+        }
+    }
+    $clean['type'] = 'home';
+    $clean['allow_comments'] = false;
+    $clean['category'] = (string) ($clean['category'] ?? 'Home');
+    if (isset($payload['status'])) {
+        $clean['status'] = (string) $payload['status'];
+    }
+    if (isset($clean['tags'])) {
+        $clean['tags'] = ContentRepository::normalizeList($clean['tags']);
+    }
+
+    $slug = (string) ($clean['slug'] ?? $slug);
+    $saved = $homeRepo->save($slug, $clean, $markdown);
+    if ($originalSlug !== '' && $originalSlug !== $saved['slug']) {
+        $homeRepo->delete($originalSlug);
+        if (ContentRepository::slugify((string) $config->get('homepage.slug', 'default')) === ContentRepository::slugify($originalSlug)) {
+            $config->set('homepage.slug', (string) $saved['slug']);
+            $config->save();
+        }
+    }
+
+    $activeSlug = ContentRepository::slugify((string) $config->get('homepage.slug', 'default'));
+    tcms_json(['ok' => true, 'item' => tcms_item($saved, true, (string) ($saved['slug'] ?? '') === $activeSlug)]);
+}
+
+/** @param array<string, mixed> $payload */
+function tcms_home_delete(ContentRepository $homeRepo, $config, array $payload): never
+{
+    $slug = (string) ($_GET['slug'] ?? $payload['slug'] ?? '');
+    if ($slug === '') {
+        tcms_error('A homepage slug is required.');
+    }
+
+    $deleted = $homeRepo->delete($slug);
+    if ($deleted && ContentRepository::slugify((string) $config->get('homepage.slug', 'default')) === ContentRepository::slugify($slug)) {
+        $config->set('homepage.enabled', false);
+        $config->save();
+    }
+
+    tcms_json(['ok' => $deleted]);
+}
+
+function tcms_homepage_get($config): never
+{
+    tcms_json(['ok' => true, 'settings' => tcms_homepage_settings($config)]);
+}
+
+/** @param array<string, mixed> $payload */
+function tcms_homepage_save($config, array $payload): never
+{
+    $incoming = is_array($payload['settings'] ?? null) ? $payload['settings'] : $payload;
+    $settings = tcms_homepage_settings($config);
+    if (array_key_exists('enabled', $incoming)) {
+        $settings['enabled'] = tcms_to_bool($incoming['enabled']);
+    }
+    if (array_key_exists('slug', $incoming)) {
+        $slug = ContentRepository::slugify((string) $incoming['slug']);
+        if ($slug !== '') {
+            $settings['slug'] = $slug;
+        }
+    }
+
+    $incomingPosts = is_array($incoming['posts'] ?? null) ? $incoming['posts'] : [];
+    $posts = is_array($settings['posts'] ?? null) ? $settings['posts'] : [];
+    if (array_key_exists('posts_enabled', $incoming)) {
+        $posts['enabled'] = tcms_to_bool($incoming['posts_enabled']);
+    }
+    if (array_key_exists('enabled', $incomingPosts)) {
+        $posts['enabled'] = tcms_to_bool($incomingPosts['enabled']);
+    }
+    if (array_key_exists('position', $incomingPosts)) {
+        $position = mb_strtolower((string) $incomingPosts['position']);
+        $posts['position'] = $position === 'above' ? 'above' : 'below';
+    } elseif (array_key_exists('posts_position', $incoming)) {
+        $position = mb_strtolower((string) $incoming['posts_position']);
+        $posts['position'] = $position === 'above' ? 'above' : 'below';
+    }
+    if (array_key_exists('limit', $incomingPosts)) {
+        $posts['limit'] = max(0, (int) $incomingPosts['limit']);
+    } elseif (array_key_exists('posts_limit', $incoming)) {
+        $posts['limit'] = max(0, (int) $incoming['posts_limit']);
+    }
+    if (array_key_exists('heading', $incomingPosts)) {
+        $posts['heading'] = trim((string) $incomingPosts['heading']);
+    } elseif (array_key_exists('posts_heading', $incoming)) {
+        $posts['heading'] = trim((string) $incoming['posts_heading']);
+    }
+    $settings['posts'] = $posts;
+
+    $config->set('homepage', $settings);
+    $config->save();
+
+    tcms_json(['ok' => true, 'settings' => tcms_homepage_settings($config)]);
+}
+
+/** @return array<string, mixed> */
+function tcms_homepage_settings($config): array
+{
+    $settings = $config->get('homepage', []);
+    $settings = is_array($settings) ? $settings : [];
+    $posts = $settings['posts'] ?? [];
+    $posts = is_array($posts) ? $posts : [];
+
+    return [
+        'enabled' => tcms_to_bool($settings['enabled'] ?? false),
+        'slug' => ContentRepository::slugify((string) ($settings['slug'] ?? 'default')) ?: 'default',
+        'posts' => [
+            'enabled' => tcms_to_bool($posts['enabled'] ?? true),
+            'position' => mb_strtolower((string) ($posts['position'] ?? 'below')) === 'above' ? 'above' : 'below',
+            'limit' => max(0, (int) ($posts['limit'] ?? $config->get('posts_per_page', 6))),
+            'heading' => (string) ($posts['heading'] ?? 'Latest posts'),
+        ],
+    ];
+}
+
+function tcms_to_bool(mixed $value): bool
+{
+    return ContentRepository::toBool($value);
+}
+
+/** @param array<string, mixed> $item */
+function tcms_item(array $item, bool $includeBody, bool $activeHome = false): array
+{
+    $type = (string) ($item['type'] ?? 'post');
+    $url = $type === 'home' ? View::url('') : View::itemUrl($item);
     $record = [
         'slug' => (string) ($item['slug'] ?? ''),
         'title' => (string) ($item['title'] ?? ''),
-        'type' => (string) ($item['type'] ?? 'post'),
+        'type' => $type,
         'status' => (string) ($item['status'] ?? 'draft'),
         'date' => (string) ($item['date'] ?? ''),
         'modified' => (string) ($item['modified'] ?? ''),
@@ -299,6 +484,10 @@ function tcms_item(array $item, bool $includeBody): array
         'url' => $url,
         'excerpt' => (string) ($item['excerpt'] ?? ''),
     ];
+    if ($type === 'home') {
+        $record['active'] = $activeHome;
+        $record['active_marker'] = $activeHome ? 'Active' : '';
+    }
     if ((string) ($item['status'] ?? '') !== 'published') {
         $draftKey = tcms_draft_view_key();
         if ($draftKey !== '') {

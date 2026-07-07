@@ -9,7 +9,7 @@ Ty Clifford's Content Management System, or TCMS, is a dark-neon PHP blog CMS bu
 - A configurable homepage can render trusted content from `bl-content/home/<slug>/index.txt` with latest posts above or below it.
 - Shortcodes are declared in `config/shortcodes.php` or `config/shortcodes.json`, including `[youtube=<id>]` and `[video poster=<poster> file=<file>]`.
 - Embed support uses `lone-embed.php` for generated full-frame HTML5 video players, while YouTube shortcodes render privacy-friendly iframe embeds.
-- The AppKit macOS 12+ client, `TCMS.app`, manages posts, pages, media, comments, autosave, API login, publishing, updates, and deletes.
+- The AppKit macOS 12+ client, `TCMS.app`, manages posts, pages, homepages, media, comments, autosave, API login, publishing, updates, and deletes.
 - Blog essentials are included: pretty URLs, search, pagination, static pages, tags, categories, social links, moderated comments with captcha/honeypot, SQLite, JSON, and searchable SQLite stats.
 
 ## Details
@@ -71,7 +71,7 @@ cd macclient
 open TCMS.app
 ```
 
-Point the client at any TCMS site URL. It will call `api.php` at that site for posts, pages, media, comments, local autosave, and optional remote draft autosave.
+Point the client at any TCMS site URL. It will call `api.php` at that site for posts, pages, homepages, media, comments, local autosave, and optional remote draft autosave.
 
 API credentials are stored in the site root `.env` file:
 

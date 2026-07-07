@@ -25,7 +25,8 @@ The client automatically calls `api.php` under that URL. Enter the username/pass
 
 ## Features
 
-- Create, edit, update, draft, publish, and delete posts and pages.
+- Create, edit, update, draft, publish, and delete posts, pages, and homepages.
+- Swap the active homepage and configure whether latest posts appear above or below homepage content.
 - Page through large post/page lists with configurable per-page counts.
 - Toggle spell check and auto-correct in the Markdown editor.
 - Use standard Mac shortcuts, including Command-S for Update, Command-Comma for Settings, and Command-Q for Quit.

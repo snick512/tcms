@@ -52,6 +52,11 @@ final class App
         return $this->repository;
     }
 
+    public function homeRepository(): ContentRepository
+    {
+        return $this->homeRepository;
+    }
+
     public function comments(): CommentService
     {
         return $this->comments;
