@@ -19,6 +19,7 @@ All notable changes to Ty Clifford's Content Management System are documented he
 - Bumped the Mac client to `2026.7.8-alpha`.
 - Bumped TCMS to `0.1.23.2-alpha`.
 - Bumped the Mac client to `2026.7.8.2-alpha`.
+- Bumped the Mac client to `2026.7.8.4-alpha`.
 - Replaced CSV visit stats with a dedicated SQLite stats database at `storage/database/stats.sqlite`.
 - Expanded `cli/blog.php` stats tools with summary windows, last-N-days output, top-value reports, and search filters for hashed IPs, browsers, operating systems, routes, paths, referrers, queries, devices, and status codes.
 - Added `cli/import-stats-csv.php` to migrate legacy `storage/stats/visits.csv` data into the SQLite stats database.
