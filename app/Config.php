@@ -73,14 +73,17 @@ final class Config
     public function save(): void
     {
         $dir = dirname($this->path);
-        if (!is_dir($dir)) {
-            mkdir($dir, 0775, true);
+        if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+            throw new \RuntimeException('Unable to create config directory: ' . $dir);
         }
 
-        file_put_contents(
+        $saved = @file_put_contents(
             $this->path,
             json_encode($this->data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . PHP_EOL
         );
+        if ($saved === false) {
+            throw new \RuntimeException('Unable to write site config: ' . $this->path);
+        }
     }
 
     public function baseUrl(): string

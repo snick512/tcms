@@ -245,7 +245,13 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     }
 
     if (body) {
-        request.HTTPBody = [NSJSONSerialization dataWithJSONObject:body options:0 error:nil];
+        NSError *jsonError = nil;
+        request.HTTPBody = [NSJSONSerialization dataWithJSONObject:body options:0 error:&jsonError];
+        if (!request.HTTPBody) {
+            NSError *error = [NSError errorWithDomain:@"TCMSAPI" code:3 userInfo:@{NSLocalizedDescriptionKey: jsonError.localizedDescription ?: @"Unable to encode JSON request body."}];
+            completion(nil, error);
+            return;
+        }
         [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
     }
 
@@ -342,6 +348,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 @property (nonatomic, strong) NSTextView *siteRawTextView;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSControl *> *siteSettingControls;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *siteSettingTypes;
+@property (nonatomic, strong) NSArray<NSView *> *siteSettingTabStops;
 @property (nonatomic, strong) NSMutableDictionary *siteSettingsDraft;
 @property (nonatomic, strong) NSButton *homepageEnabledButton;
 @property (nonatomic, strong) NSButton *homepagePostsEnabledButton;
@@ -697,6 +704,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     self.siteRawTextView = nil;
     self.siteSettingControls = nil;
     self.siteSettingTypes = nil;
+    self.siteSettingTabStops = nil;
     self.sidebarEnabledButton = nil;
     self.sidebarSocialEnabledButton = nil;
     self.sidebarCategoriesEnabledButton = nil;
@@ -1220,6 +1228,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 }
 
 - (void)saveSidebarSettings {
+    [self commitCurrentEditing];
     [self syncClientFromSettingsFields];
     NSDictionary *body = @{@"settings": [self sidebarSettingsPayload]};
     [self.client requestAction:@"sidebar.save" query:@{} method:@"POST" body:body completion:^(NSDictionary *json, NSError *error) {
@@ -1516,7 +1525,19 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     }
 }
 
+- (void)commitCurrentEditing {
+    NSResponder *responder = self.window.firstResponder;
+    if ([responder isKindOfClass:[NSTextView class]]) {
+        NSTextView *textView = (NSTextView *)responder;
+        if (textView.hasMarkedText) {
+            [textView unmarkText];
+        }
+    }
+    [self.window makeFirstResponder:self.workspace ?: self.window.contentView];
+}
+
 - (void)saveSettings {
+    [self commitCurrentEditing];
     [self syncClientFromSettingsFields];
     NSInteger interval = MAX(10, self.autosaveField.integerValue);
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
@@ -1531,6 +1552,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 }
 
 - (void)loadSiteSettings {
+    [self commitCurrentEditing];
     [self syncClientFromSettingsFields];
     [self.client requestAction:@"site.get" query:@{} method:@"GET" body:nil completion:^(NSDictionary *json, NSError *error) {
         if (error) {
@@ -1610,6 +1632,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     }
     self.siteSettingControls = [NSMutableDictionary dictionary];
     self.siteSettingTypes = [NSMutableDictionary dictionary];
+    NSMutableArray<NSView *> *tabStops = [NSMutableArray array];
 
     NSArray<NSDictionary *> *rows = [self siteSettingRowsForObject:settings prefix:@""];
     CGFloat rowHeight = 34;
@@ -1648,9 +1671,12 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
             [self.siteSettingsDocumentView addSubview:control];
             self.siteSettingControls[path] = control;
             self.siteSettingTypes[path] = type;
+            [tabStops addObject:control];
         }
         y -= rowHeight;
     }
+    self.siteSettingTabStops = tabStops;
+    [self wireSettingsKeyLoop];
 }
 
 - (id)valueForSiteSettingControl:(NSControl *)control type:(NSString *)type path:(NSString *)path valid:(BOOL *)valid {
@@ -1716,6 +1742,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 }
 
 - (void)saveSiteSettingsFromFields {
+    [self commitCurrentEditing];
     NSMutableDictionary *settings = [self.siteSettingsDraft isKindOfClass:[NSDictionary class]]
         ? TCMSDeepMutableCopy(self.siteSettingsDraft)
         : [NSMutableDictionary dictionary];
@@ -1734,6 +1761,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 }
 
 - (void)saveRawSiteSettings {
+    [self commitCurrentEditing];
     NSString *raw = self.siteRawTextView.textStorage.string ?: self.siteRawTextView.string ?: @"";
     [self saveSiteSettingsPayload:@{@"raw": raw} statusMessage:@"Raw site JSON saved."];
 }
@@ -1860,7 +1888,14 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     self.passwordField.nextKeyView = self.draftViewKeyField;
     self.draftViewKeyField.nextKeyView = self.autosaveField;
     self.autosaveField.nextKeyView = self.remoteAutosaveButton;
-    self.remoteAutosaveButton.nextKeyView = self.siteField;
+    NSView *firstSiteSetting = self.siteSettingTabStops.firstObject ?: self.siteRawTextView;
+    self.remoteAutosaveButton.nextKeyView = firstSiteSetting ?: self.siteField;
+    for (NSUInteger index = 0; index < self.siteSettingTabStops.count; index++) {
+        NSView *current = self.siteSettingTabStops[index];
+        NSView *next = (index + 1 < self.siteSettingTabStops.count) ? self.siteSettingTabStops[index + 1] : self.siteRawTextView;
+        current.nextKeyView = next ?: self.siteField;
+    }
+    self.siteRawTextView.nextKeyView = self.siteField;
     self.window.initialFirstResponder = self.siteField;
 }
 
