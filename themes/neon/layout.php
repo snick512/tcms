@@ -6,8 +6,16 @@ use NeonBlog\View;
 
 $site = $config->get('site', []);
 $social = $config->get('social', []);
-$titleText = isset($title) && $title !== $site['title'] ? $title . ' | ' . $site['title'] : $site['title'];
+$siteTitle = (string) ($site['title'] ?? "Ty Clifford's Content Management System");
+$titleText = isset($title) && $title !== $siteTitle ? $title . ' | ' . $siteTitle : $siteTitle;
 $description = $item['summary'] ?? $site['description'] ?? '';
+$contentItem = isset($item) && is_array($item) ? $item : null;
+$baseUrl = $config->baseUrl();
+$requestPath = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? View::url('')), PHP_URL_PATH);
+$canonicalPath = $contentItem !== null ? View::itemUrl($contentItem) : ($requestPath !== '' ? $requestPath : View::url(''));
+$canonicalUrl = View::absoluteUrl($canonicalPath, $baseUrl);
+$openGraphType = $contentItem !== null ? 'article' : 'website';
+$openGraphImage = $contentItem !== null ? View::absoluteUrl(View::contentImage($contentItem), $baseUrl) : '';
 $postCard = static function (array $entry): void { ?>
     <article class="post-card">
         <div class="post-card__meta">
@@ -56,7 +64,16 @@ $renderPagination = static function (array $pagination, callable $url): void { ?
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= View::e($titleText) ?></title>
     <meta name="description" content="<?= View::e($description) ?>">
-    <link rel="alternate" type="application/rss+xml" title="<?= View::e($site['title']) ?> feed" href="<?= View::url('feed.xml') ?>">
+    <meta property="og:site_name" content="<?= View::e($siteTitle) ?>">
+    <meta property="og:title" content="<?= View::e($titleText) ?>">
+    <meta property="og:description" content="<?= View::e($description) ?>">
+    <meta property="og:type" content="<?= View::e($openGraphType) ?>">
+    <meta property="og:url" content="<?= View::e($canonicalUrl) ?>">
+    <?php if ($openGraphImage !== ''): ?>
+        <meta property="og:image" content="<?= View::e($openGraphImage) ?>">
+        <meta property="og:image:alt" content="<?= View::e($titleText) ?>">
+    <?php endif; ?>
+    <link rel="alternate" type="application/rss+xml" title="<?= View::e($siteTitle) ?> feed" href="<?= View::url('feed.xml') ?>">
     <link rel="stylesheet" href="<?= View::asset('style.css') ?>">
     <script defer src="<?= View::asset('app.js') ?>"></script>
 </head>
@@ -235,7 +252,7 @@ $renderPagination = static function (array $pagination, callable $url): void { ?
 
     <footer class="site-footer">
         <span><?= View::e($site['title'] ?? "Ty Clifford's Content Management System") ?></span>
-        <span>Powered by PHP, SQLite, JSON, and Markdown files.</span>
+        <span>Powered by <a href="https://cms.tyclifford.com">Ty's CMS</a>.</span>
     </footer>
 </body>
 </html>

@@ -48,6 +48,80 @@ final class View
         return self::url('themes/neon/assets/' . ltrim($path, '/'));
     }
 
+    public static function absoluteUrl(string $url, string $baseUrl): string
+    {
+        $url = trim($url);
+        if ($url === '') {
+            return '';
+        }
+        if (preg_match('#^[a-z][a-z0-9+.-]*:#i', $url)) {
+            return $url;
+        }
+        if (str_starts_with($url, '//')) {
+            $scheme = parse_url($baseUrl, PHP_URL_SCHEME) ?: 'https';
+            return $scheme . ':' . $url;
+        }
+
+        $path = str_starts_with($url, '/') ? $url : self::url($url);
+        $baseUrl = rtrim($baseUrl, '/');
+
+        return $baseUrl === '' ? $path : $baseUrl . $path;
+    }
+
+    /** @param array<string, mixed> $item */
+    public static function contentImage(array $item): string
+    {
+        $cover = trim((string) ($item['cover'] ?? ''));
+        if ($cover !== '') {
+            return $cover;
+        }
+
+        $html = (string) ($item['html'] ?? '');
+        if ($html !== '') {
+            $image = self::firstImageFromHtml($html);
+            if ($image !== '') {
+                return $image;
+            }
+        }
+
+        $markdown = (string) ($item['markdown'] ?? '');
+        if ($markdown !== '' && preg_match('/!\[[^\]]*]\(([^)\s]+)(?:\s+"[^"]*")?\)/', $markdown, $matches)) {
+            return trim((string) $matches[1], '<>');
+        }
+
+        return '';
+    }
+
+    private static function firstImageFromHtml(string $html): string
+    {
+        if (class_exists(\DOMDocument::class)) {
+            $previous = function_exists('libxml_use_internal_errors') ? libxml_use_internal_errors(true) : null;
+            $document = new \DOMDocument();
+            $loaded = $document->loadHTML('<?xml encoding="UTF-8">' . $html);
+            if (function_exists('libxml_clear_errors')) {
+                libxml_clear_errors();
+            }
+            if ($previous !== null && function_exists('libxml_use_internal_errors')) {
+                libxml_use_internal_errors($previous);
+            }
+            if ($loaded) {
+                $images = $document->getElementsByTagName('img');
+                if ($images->length > 0) {
+                    return html_entity_decode((string) $images->item(0)?->getAttribute('src'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                }
+            }
+        }
+
+        if (preg_match('/<img\b[^>]*\bsrc=(["\'])(.*?)\1/i', $html, $matches)) {
+            return html_entity_decode((string) $matches[2], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        }
+        if (preg_match('/<img\b[^>]*\bsrc=([^\s>]+)/i', $html, $matches)) {
+            return html_entity_decode(trim((string) $matches[1], '"\''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        }
+
+        return '';
+    }
+
     public static function date(string $iso, string $format = 'M j, Y'): string
     {
         $time = strtotime($iso);
