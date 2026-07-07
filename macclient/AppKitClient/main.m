@@ -1,7 +1,7 @@
 #import <Cocoa/Cocoa.h>
 #import <AVKit/AVKit.h>
 
-static NSString * const TCMSMacClientVersion = @"2026.7.8-alpha";
+static NSString * const TCMSMacClientVersion = @"2026.7.8.2-alpha";
 
 static NSString *TCMSString(id value) {
     if ([value isKindOfClass:[NSString class]]) {
@@ -29,6 +29,39 @@ static NSString *TCMSJoinTags(id value) {
         return [(NSArray *)value componentsJoinedByString:@", "];
     }
     return TCMSString(value);
+}
+
+static BOOL TCMSNumberIsBool(NSNumber *number) {
+    return number && CFGetTypeID((__bridge CFTypeRef)number) == CFBooleanGetTypeID();
+}
+
+static NSString *TCMSJSONString(id value) {
+    if (!value || ![NSJSONSerialization isValidJSONObject:value]) {
+        return @"";
+    }
+    NSData *data = [NSJSONSerialization dataWithJSONObject:value options:NSJSONWritingPrettyPrinted error:nil];
+    if (!data) {
+        return @"";
+    }
+    return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] ?: @"";
+}
+
+static id TCMSDeepMutableCopy(id value) {
+    if ([value isKindOfClass:[NSDictionary class]]) {
+        NSMutableDictionary *copy = [NSMutableDictionary dictionary];
+        [(NSDictionary *)value enumerateKeysAndObjectsUsingBlock:^(id key, id obj, BOOL *stop) {
+            copy[key] = TCMSDeepMutableCopy(obj);
+        }];
+        return copy;
+    }
+    if ([value isKindOfClass:[NSArray class]]) {
+        NSMutableArray *copy = [NSMutableArray array];
+        for (id obj in (NSArray *)value) {
+            [copy addObject:TCMSDeepMutableCopy(obj)];
+        }
+        return copy;
+    }
+    return value ?: [NSNull null];
 }
 
 static NSString *TCMSMarkdownCompareString(NSString *value) {
@@ -304,11 +337,30 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 @property (nonatomic, strong) NSSecureTextField *draftViewKeyField;
 @property (nonatomic, strong) NSTextField *autosaveField;
 @property (nonatomic, strong) NSButton *remoteAutosaveButton;
+@property (nonatomic, strong) NSScrollView *siteSettingsScrollView;
+@property (nonatomic, strong) NSView *siteSettingsDocumentView;
+@property (nonatomic, strong) NSTextView *siteRawTextView;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSControl *> *siteSettingControls;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *siteSettingTypes;
+@property (nonatomic, strong) NSMutableDictionary *siteSettingsDraft;
 @property (nonatomic, strong) NSButton *homepageEnabledButton;
 @property (nonatomic, strong) NSButton *homepagePostsEnabledButton;
 @property (nonatomic, strong) NSPopUpButton *homepagePostsPositionPopup;
 @property (nonatomic, strong) NSTextField *homepagePostsLimitField;
 @property (nonatomic, strong) NSTextField *homepagePostsHeadingField;
+@property (nonatomic, strong) NSButton *sidebarEnabledButton;
+@property (nonatomic, strong) NSButton *sidebarSocialEnabledButton;
+@property (nonatomic, strong) NSButton *sidebarCategoriesEnabledButton;
+@property (nonatomic, strong) NSButton *sidebarTagsEnabledButton;
+@property (nonatomic, strong) NSButton *sidebarArchiveEnabledButton;
+@property (nonatomic, strong) NSButton *sidebarCustomEnabledButton;
+@property (nonatomic, strong) NSTextField *sidebarSocialTitleField;
+@property (nonatomic, strong) NSTextField *sidebarCategoriesTitleField;
+@property (nonatomic, strong) NSTextField *sidebarTagsTitleField;
+@property (nonatomic, strong) NSTextField *sidebarArchiveTitleField;
+@property (nonatomic, strong) NSTextField *sidebarCustomTitleField;
+@property (nonatomic, strong) NSTextView *sidebarCustomBodyView;
+@property (nonatomic, strong) NSScrollView *sidebarCustomBodyScroll;
 
 @property (nonatomic, strong) NSTextField *titleField;
 @property (nonatomic, strong) NSTextField *slugField;
@@ -457,6 +509,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
         @[@"Posts", @"posts"],
         @[@"Pages", @"pages"],
         @[@"Home", @"home"],
+        @[@"Sidebar", @"sidebar"],
         @[@"Media", @"media"],
         @[@"Comments", @"comments"],
         @[@"Settings", @"settings"]
@@ -585,6 +638,8 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
         [self showContentSection:target];
     } else if ([target isEqualToString:@"home"]) {
         [self showContentSection:@"home"];
+    } else if ([target isEqualToString:@"sidebar"]) {
+        [self showSidebarSection];
     } else if ([target isEqualToString:@"media"]) {
         [self showMediaSection];
     } else if ([target isEqualToString:@"comments"]) {
@@ -637,6 +692,24 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     self.homepagePostsPositionPopup = nil;
     self.homepagePostsLimitField = nil;
     self.homepagePostsHeadingField = nil;
+    self.siteSettingsScrollView = nil;
+    self.siteSettingsDocumentView = nil;
+    self.siteRawTextView = nil;
+    self.siteSettingControls = nil;
+    self.siteSettingTypes = nil;
+    self.sidebarEnabledButton = nil;
+    self.sidebarSocialEnabledButton = nil;
+    self.sidebarCategoriesEnabledButton = nil;
+    self.sidebarTagsEnabledButton = nil;
+    self.sidebarArchiveEnabledButton = nil;
+    self.sidebarCustomEnabledButton = nil;
+    self.sidebarSocialTitleField = nil;
+    self.sidebarCategoriesTitleField = nil;
+    self.sidebarTagsTitleField = nil;
+    self.sidebarArchiveTitleField = nil;
+    self.sidebarCustomTitleField = nil;
+    self.sidebarCustomBodyView = nil;
+    self.sidebarCustomBodyScroll = nil;
 }
 
 - (void)announceAccessibilityMessage:(NSString *)message {
@@ -987,56 +1060,273 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     [self refreshWindowLayout];
 }
 
+- (void)showSidebarSection {
+    self.section = @"sidebar";
+    [self clearWorkspace];
+    NSTextField *heading = [self label:@"Sidebar" frame:NSMakeRect(20, 690, 180, 28) font:[NSFont boldSystemFontOfSize:24]];
+    [self.workspace addSubview:heading];
+    [self configureWorkspaceAccessibilityWithTitle:@"Sidebar" heading:heading];
+    NSButton *refreshButton = [self addButton:@"Refresh" frame:NSMakeRect(210, 690, 78, 30) action:@selector(refreshSidebarSettings)];
+    NSButton *saveButton = [self addButton:@"Save" frame:NSMakeRect(296, 690, 70, 30) action:@selector(saveSidebarSettings)];
+    TCMSSetAccessibility(refreshButton, @"Refresh sidebar settings", nil);
+    TCMSSetAccessibility(saveButton, @"Save sidebar settings", nil);
+
+    self.sidebarEnabledButton = [NSButton checkboxWithTitle:@"Show site sidebar" target:nil action:nil];
+    self.sidebarEnabledButton.frame = NSMakeRect(20, 646, 180, 24);
+    self.sidebarEnabledButton.autoresizingMask = NSViewMinYMargin;
+    TCMSSetAccessibility(self.sidebarEnabledButton, @"Show site sidebar", @"Toggle the public site sidebar.");
+    [self.workspace addSubview:self.sidebarEnabledButton];
+
+    NSArray *rows = @[
+        @[@"Social", @"sidebarSocialEnabledButton", @"sidebarSocialTitleField"],
+        @[@"Categories", @"sidebarCategoriesEnabledButton", @"sidebarCategoriesTitleField"],
+        @[@"Tags", @"sidebarTagsEnabledButton", @"sidebarTagsTitleField"],
+        @[@"Archive", @"sidebarArchiveEnabledButton", @"sidebarArchiveTitleField"],
+        @[@"Custom", @"sidebarCustomEnabledButton", @"sidebarCustomTitleField"]
+    ];
+    CGFloat y = 602;
+    for (NSArray *row in rows) {
+        NSString *label = row[0];
+        [self.workspace addSubview:[self label:label frame:NSMakeRect(20, y + 2, 110, 22) font:[NSFont systemFontOfSize:13]]];
+        NSButton *enabled = [NSButton checkboxWithTitle:@"Display" target:nil action:nil];
+        enabled.frame = NSMakeRect(140, y, 96, 24);
+        enabled.autoresizingMask = NSViewMinYMargin;
+        NSTextField *titleField = [self field:[label stringByAppendingString:@" title"] frame:NSMakeRect(250, y - 2, 360, 28)];
+        titleField.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
+        TCMSSetAccessibility(enabled, [NSString stringWithFormat:@"Display %@ sidebar section", label], nil);
+        TCMSSetAccessibility(titleField, [NSString stringWithFormat:@"%@ sidebar title", label], nil);
+        [self.workspace addSubview:enabled];
+        [self.workspace addSubview:titleField];
+        [self setValue:enabled forKey:row[1]];
+        [self setValue:titleField forKey:row[2]];
+        y -= 42;
+    }
+
+    [self.workspace addSubview:[self label:@"Custom Body" frame:NSMakeRect(20, 382, 160, 22) font:[NSFont systemFontOfSize:13]]];
+    self.sidebarCustomBodyScroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(20, 20, self.workspace.bounds.size.width - 40, 354)];
+    self.sidebarCustomBodyScroll.borderType = NSBezelBorder;
+    self.sidebarCustomBodyScroll.hasVerticalScroller = YES;
+    self.sidebarCustomBodyScroll.hasHorizontalScroller = NO;
+    self.sidebarCustomBodyScroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    TCMSSetAccessibility(self.sidebarCustomBodyScroll, @"Custom sidebar body", @"Trusted Markdown, HTML, JavaScript, shortcodes, or PHP for the custom sidebar area.");
+    self.sidebarCustomBodyView = [[TCMSMarkdownTextView alloc] initWithFrame:self.sidebarCustomBodyScroll.contentView.bounds];
+    self.sidebarCustomBodyView.font = [NSFont fontWithName:@"Menlo" size:13] ?: [NSFont monospacedSystemFontOfSize:13 weight:NSFontWeightRegular];
+    self.sidebarCustomBodyView.allowsUndo = YES;
+    self.sidebarCustomBodyView.verticallyResizable = YES;
+    self.sidebarCustomBodyView.horizontallyResizable = NO;
+    self.sidebarCustomBodyView.autoresizingMask = NSViewWidthSizable;
+    self.sidebarCustomBodyView.textContainer.widthTracksTextView = YES;
+    self.sidebarCustomBodyView.textContainerInset = NSMakeSize(8, 8);
+    TCMSSetAccessibility(self.sidebarCustomBodyView, @"Custom sidebar body", @"Edit trusted sidebar Markdown and HTML.");
+    self.sidebarCustomBodyScroll.documentView = self.sidebarCustomBodyView;
+    [self.workspace addSubview:self.sidebarCustomBodyScroll];
+
+    [self wireSidebarKeyLoop];
+    [self refreshSidebarSettings];
+    [self refreshWindowLayout];
+}
+
+- (void)wireSidebarKeyLoop {
+    self.sidebarEnabledButton.nextKeyView = self.sidebarSocialEnabledButton;
+    self.sidebarSocialEnabledButton.nextKeyView = self.sidebarSocialTitleField;
+    self.sidebarSocialTitleField.nextKeyView = self.sidebarCategoriesEnabledButton;
+    self.sidebarCategoriesEnabledButton.nextKeyView = self.sidebarCategoriesTitleField;
+    self.sidebarCategoriesTitleField.nextKeyView = self.sidebarTagsEnabledButton;
+    self.sidebarTagsEnabledButton.nextKeyView = self.sidebarTagsTitleField;
+    self.sidebarTagsTitleField.nextKeyView = self.sidebarArchiveEnabledButton;
+    self.sidebarArchiveEnabledButton.nextKeyView = self.sidebarArchiveTitleField;
+    self.sidebarArchiveTitleField.nextKeyView = self.sidebarCustomEnabledButton;
+    self.sidebarCustomEnabledButton.nextKeyView = self.sidebarCustomTitleField;
+    self.sidebarCustomTitleField.nextKeyView = self.sidebarCustomBodyView;
+    self.sidebarCustomBodyView.nextKeyView = self.sidebarEnabledButton;
+    self.window.initialFirstResponder = self.sidebarEnabledButton;
+}
+
+- (NSDictionary *)sidebarSection:(NSDictionary *)sections key:(NSString *)key defaultTitle:(NSString *)title {
+    NSDictionary *section = [sections[key] isKindOfClass:[NSDictionary class]] ? sections[key] : @{};
+    NSMutableDictionary *normalized = [NSMutableDictionary dictionary];
+    normalized[@"enabled"] = @([section[@"enabled"] boolValue]);
+    NSString *sectionTitle = TCMSString(section[@"title"]);
+    normalized[@"title"] = sectionTitle.length > 0 ? sectionTitle : title;
+    normalized[@"body"] = TCMSString(section[@"body"]);
+    return normalized;
+}
+
+- (void)refreshSidebarSettings {
+    [self syncClientFromSettingsFields];
+    [self.client requestAction:@"sidebar.get" query:@{} method:@"GET" body:nil completion:^(NSDictionary *json, NSError *error) {
+        if (error) {
+            [self setStatus:error.localizedDescription];
+            return;
+        }
+        NSDictionary *settings = [json[@"settings"] isKindOfClass:[NSDictionary class]] ? json[@"settings"] : @{};
+        [self applySidebarSettings:settings];
+        [self setStatus:@"Sidebar settings loaded."];
+    }];
+}
+
+- (void)applySidebarSettings:(NSDictionary *)settings {
+    if (![settings isKindOfClass:[NSDictionary class]]) {
+        return;
+    }
+    NSDictionary *sections = [settings[@"sections"] isKindOfClass:[NSDictionary class]] ? settings[@"sections"] : @{};
+    NSDictionary *social = [self sidebarSection:sections key:@"social" defaultTitle:@"Social"];
+    NSDictionary *categories = [self sidebarSection:sections key:@"categories" defaultTitle:@"Categories"];
+    NSDictionary *tags = [self sidebarSection:sections key:@"tags" defaultTitle:@"Tags"];
+    NSDictionary *archive = [self sidebarSection:sections key:@"archive" defaultTitle:@"Archive"];
+    NSDictionary *custom = [self sidebarSection:sections key:@"custom" defaultTitle:@"Sidebar"];
+
+    self.sidebarEnabledButton.state = [settings[@"enabled"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
+    self.sidebarSocialEnabledButton.state = [social[@"enabled"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
+    self.sidebarCategoriesEnabledButton.state = [categories[@"enabled"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
+    self.sidebarTagsEnabledButton.state = [tags[@"enabled"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
+    self.sidebarArchiveEnabledButton.state = [archive[@"enabled"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
+    self.sidebarCustomEnabledButton.state = [custom[@"enabled"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
+    self.sidebarSocialTitleField.stringValue = TCMSString(social[@"title"]);
+    self.sidebarCategoriesTitleField.stringValue = TCMSString(categories[@"title"]);
+    self.sidebarTagsTitleField.stringValue = TCMSString(tags[@"title"]);
+    self.sidebarArchiveTitleField.stringValue = TCMSString(archive[@"title"]);
+    self.sidebarCustomTitleField.stringValue = TCMSString(custom[@"title"]);
+    self.sidebarCustomBodyView.string = TCMSString(custom[@"body"]);
+}
+
+- (NSDictionary *)sidebarSettingsPayload {
+    return @{
+        @"enabled": @(self.sidebarEnabledButton.state == NSControlStateValueOn),
+        @"sections": @{
+            @"social": @{
+                @"enabled": @(self.sidebarSocialEnabledButton.state == NSControlStateValueOn),
+                @"title": self.sidebarSocialTitleField.stringValue ?: @"Social"
+            },
+            @"categories": @{
+                @"enabled": @(self.sidebarCategoriesEnabledButton.state == NSControlStateValueOn),
+                @"title": self.sidebarCategoriesTitleField.stringValue ?: @"Categories"
+            },
+            @"tags": @{
+                @"enabled": @(self.sidebarTagsEnabledButton.state == NSControlStateValueOn),
+                @"title": self.sidebarTagsTitleField.stringValue ?: @"Tags"
+            },
+            @"archive": @{
+                @"enabled": @(self.sidebarArchiveEnabledButton.state == NSControlStateValueOn),
+                @"title": self.sidebarArchiveTitleField.stringValue ?: @"Archive"
+            },
+            @"custom": @{
+                @"enabled": @(self.sidebarCustomEnabledButton.state == NSControlStateValueOn),
+                @"title": self.sidebarCustomTitleField.stringValue ?: @"Sidebar",
+                @"body": self.sidebarCustomBodyView.textStorage.string ?: self.sidebarCustomBodyView.string ?: @""
+            }
+        }
+    };
+}
+
+- (void)saveSidebarSettings {
+    [self syncClientFromSettingsFields];
+    NSDictionary *body = @{@"settings": [self sidebarSettingsPayload]};
+    [self.client requestAction:@"sidebar.save" query:@{} method:@"POST" body:body completion:^(NSDictionary *json, NSError *error) {
+        if (error) {
+            [self setStatus:error.localizedDescription];
+            return;
+        }
+        NSDictionary *settings = [json[@"settings"] isKindOfClass:[NSDictionary class]] ? json[@"settings"] : @{};
+        [self applySidebarSettings:settings];
+        [self setStatus:@"Sidebar settings saved."];
+    }];
+}
+
 - (void)showSettingsSection {
     self.section = @"settings";
     [self clearWorkspace];
     NSTextField *heading = [self label:@"Settings" frame:NSMakeRect(20, 690, 220, 28) font:[NSFont boldSystemFontOfSize:24]];
     [self.workspace addSubview:heading];
     [self configureWorkspaceAccessibilityWithTitle:@"Settings" heading:heading];
-    [self.workspace addSubview:[self label:@"TCMS URL" frame:NSMakeRect(20, 640, 140, 24) font:[NSFont systemFontOfSize:13]]];
-    [self.workspace addSubview:[self label:@"Username" frame:NSMakeRect(20, 596, 140, 24) font:[NSFont systemFontOfSize:13]]];
-    [self.workspace addSubview:[self label:@"Password" frame:NSMakeRect(20, 552, 140, 24) font:[NSFont systemFontOfSize:13]]];
-    [self.workspace addSubview:[self label:@"Draft View Key" frame:NSMakeRect(20, 508, 140, 24) font:[NSFont systemFontOfSize:13]]];
-    [self.workspace addSubview:[self label:@"Autosave Seconds" frame:NSMakeRect(20, 464, 140, 24) font:[NSFont systemFontOfSize:13]]];
-    [self.workspace addSubview:[self label:@"Version" frame:NSMakeRect(20, 380, 140, 24) font:[NSFont systemFontOfSize:13]]];
 
-    self.siteField = [self field:@"https://example.com/blog" frame:NSMakeRect(170, 638, 520, 28)];
-    self.siteField.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
+    [self.workspace addSubview:[self label:@"Mac Connection" frame:NSMakeRect(20, 650, 180, 24) font:[NSFont boldSystemFontOfSize:15]]];
+    [self.workspace addSubview:[self label:@"TCMS URL" frame:NSMakeRect(20, 610, 140, 24) font:[NSFont systemFontOfSize:13]]];
+    [self.workspace addSubview:[self label:@"Username" frame:NSMakeRect(20, 566, 140, 24) font:[NSFont systemFontOfSize:13]]];
+    [self.workspace addSubview:[self label:@"Password" frame:NSMakeRect(20, 522, 140, 24) font:[NSFont systemFontOfSize:13]]];
+    [self.workspace addSubview:[self label:@"Draft View Key" frame:NSMakeRect(20, 478, 140, 24) font:[NSFont systemFontOfSize:13]]];
+    [self.workspace addSubview:[self label:@"Autosave Seconds" frame:NSMakeRect(20, 434, 140, 24) font:[NSFont systemFontOfSize:13]]];
+    [self.workspace addSubview:[self label:@"Version" frame:NSMakeRect(20, 350, 140, 24) font:[NSFont systemFontOfSize:13]]];
+
+    self.siteField = [self field:@"https://example.com/blog" frame:NSMakeRect(170, 608, 250, 28)];
+    self.siteField.autoresizingMask = NSViewMinYMargin;
     TCMSSetAccessibility(self.siteField, @"TCMS URL", @"Base URL for the TCMS site.");
-    self.usernameField = [self field:@"admin" frame:NSMakeRect(170, 594, 260, 28)];
+    self.usernameField = [self field:@"admin" frame:NSMakeRect(170, 564, 250, 28)];
     self.usernameField.autoresizingMask = NSViewMinYMargin;
     TCMSSetAccessibility(self.usernameField, @"Username", @"Username for the TCMS API.");
-    self.passwordField = [[NSSecureTextField alloc] initWithFrame:NSMakeRect(170, 550, 260, 28)];
+    self.passwordField = [[NSSecureTextField alloc] initWithFrame:NSMakeRect(170, 520, 250, 28)];
     self.passwordField.delegate = self;
     self.passwordField.autoresizingMask = NSViewMinYMargin;
     TCMSSetAccessibility(self.passwordField, @"Password", @"Password for the TCMS API.");
-    self.draftViewKeyField = [[NSSecureTextField alloc] initWithFrame:NSMakeRect(170, 506, 260, 28)];
+    self.draftViewKeyField = [[NSSecureTextField alloc] initWithFrame:NSMakeRect(170, 476, 250, 28)];
     self.draftViewKeyField.placeholderString = @"Optional draft view key";
     self.draftViewKeyField.delegate = self;
     self.draftViewKeyField.autoresizingMask = NSViewMinYMargin;
     TCMSSetAccessibility(self.draftViewKeyField, @"Draft view key", @"Key appended to draft preview URLs when copying or opening draft content.");
-    self.autosaveField = [self field:@"30" frame:NSMakeRect(170, 462, 120, 28)];
+    self.autosaveField = [self field:@"30" frame:NSMakeRect(170, 432, 120, 28)];
     TCMSSetAccessibility(self.autosaveField, @"Autosave seconds", @"Minimum autosave interval is 10 seconds.");
     self.autosaveField.autoresizingMask = NSViewMinYMargin;
     self.remoteAutosaveButton = [NSButton checkboxWithTitle:@"Also save remotely as draft" target:nil action:nil];
-    self.remoteAutosaveButton.frame = NSMakeRect(170, 420, 260, 24);
+    self.remoteAutosaveButton.frame = NSMakeRect(170, 390, 260, 24);
     self.remoteAutosaveButton.autoresizingMask = NSViewMinYMargin;
     TCMSSetAccessibility(self.remoteAutosaveButton, @"Also save remotely as draft", @"When enabled, autosave sends a draft copy to the server.");
     for (NSView *view in @[self.siteField, self.usernameField, self.passwordField, self.draftViewKeyField, self.autosaveField, self.remoteAutosaveButton]) {
         [self.workspace addSubview:view];
     }
-    NSTextField *versionLabel = [self label:TCMSMacClientVersion frame:NSMakeRect(170, 380, 260, 24) font:[NSFont systemFontOfSize:13]];
+    NSTextField *versionLabel = [self label:TCMSMacClientVersion frame:NSMakeRect(170, 350, 260, 24) font:[NSFont systemFontOfSize:13]];
     versionLabel.textColor = [NSColor colorWithCalibratedWhite:0.72 alpha:1];
     TCMSSetAccessibility(versionLabel, @"Mac client version", nil);
     TCMSSetAccessibilityValue(versionLabel, TCMSMacClientVersion);
     [self.workspace addSubview:versionLabel];
 
-    NSButton *saveButton = [self addButton:@"Save Settings" frame:NSMakeRect(170, 328, 120, 32) action:@selector(saveSettings)];
-    NSButton *testButton = [self addButton:@"Test Auth" frame:NSMakeRect(300, 328, 100, 32) action:@selector(testConnection)];
+    NSButton *saveButton = [self addButton:@"Save Settings" frame:NSMakeRect(170, 298, 120, 32) action:@selector(saveSettings)];
+    NSButton *testButton = [self addButton:@"Test Auth" frame:NSMakeRect(300, 298, 100, 32) action:@selector(testConnection)];
     TCMSSetAccessibility(saveButton, @"Save settings", nil);
     TCMSSetAccessibility(testButton, @"Test authentication", @"Save settings, then test the TCMS API credentials.");
+
+    CGFloat siteLeft = 450;
+    CGFloat siteWidth = self.workspace.bounds.size.width - siteLeft - 20;
+    NSTextField *siteHeading = [self label:@"Site JSON" frame:NSMakeRect(siteLeft, 690, 140, 28) font:[NSFont boldSystemFontOfSize:20]];
+    [self.workspace addSubview:siteHeading];
+    NSButton *loadSiteButton = [self addButton:@"Load Site" frame:NSMakeRect(siteLeft + 140, 690, 92, 30) action:@selector(loadSiteSettings)];
+    NSButton *saveSiteFieldsButton = [self addButton:@"Save Fields" frame:NSMakeRect(siteLeft + 240, 690, 104, 30) action:@selector(saveSiteSettingsFromFields)];
+    NSButton *saveRawButton = [self addButton:@"Save Raw" frame:NSMakeRect(siteLeft + 352, 690, 92, 30) action:@selector(saveRawSiteSettings)];
+    TCMSSetAccessibility(loadSiteButton, @"Load site JSON settings", nil);
+    TCMSSetAccessibility(saveSiteFieldsButton, @"Save structured site setting fields", nil);
+    TCMSSetAccessibility(saveRawButton, @"Save raw site JSON", nil);
+
+    [self.workspace addSubview:[self label:@"Fields" frame:NSMakeRect(siteLeft, 656, 100, 22) font:[NSFont systemFontOfSize:13]]];
+    self.siteSettingsScrollView = [[NSScrollView alloc] initWithFrame:NSMakeRect(siteLeft, 340, siteWidth, 310)];
+    self.siteSettingsScrollView.borderType = NSBezelBorder;
+    self.siteSettingsScrollView.hasVerticalScroller = YES;
+    self.siteSettingsScrollView.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
+    self.siteSettingsDocumentView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, siteWidth - 18, 310)];
+    self.siteSettingsScrollView.documentView = self.siteSettingsDocumentView;
+    TCMSSetAccessibility(self.siteSettingsScrollView, @"Structured site settings", @"Edit individual site.json setting fields.");
+    [self.workspace addSubview:self.siteSettingsScrollView];
+
+    [self.workspace addSubview:[self label:@"Raw JSON" frame:NSMakeRect(siteLeft, 308, 100, 22) font:[NSFont systemFontOfSize:13]]];
+    NSScrollView *rawScroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(siteLeft, 20, siteWidth, 282)];
+    rawScroll.borderType = NSBezelBorder;
+    rawScroll.hasVerticalScroller = YES;
+    rawScroll.hasHorizontalScroller = NO;
+    rawScroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    self.siteRawTextView = [[TCMSMarkdownTextView alloc] initWithFrame:rawScroll.contentView.bounds];
+    self.siteRawTextView.font = [NSFont fontWithName:@"Menlo" size:12] ?: [NSFont monospacedSystemFontOfSize:12 weight:NSFontWeightRegular];
+    self.siteRawTextView.allowsUndo = YES;
+    self.siteRawTextView.verticallyResizable = YES;
+    self.siteRawTextView.horizontallyResizable = NO;
+    self.siteRawTextView.autoresizingMask = NSViewWidthSizable;
+    self.siteRawTextView.textContainer.widthTracksTextView = YES;
+    self.siteRawTextView.textContainerInset = NSMakeSize(8, 8);
+    rawScroll.documentView = self.siteRawTextView;
+    TCMSSetAccessibility(rawScroll, @"Raw site JSON", @"Edit the full site.json document directly.");
+    TCMSSetAccessibility(self.siteRawTextView, @"Raw site JSON editor", nil);
+    [self.workspace addSubview:rawScroll];
+
     [self populateSettingsFields];
     [self wireSettingsKeyLoop];
+    [self loadSiteSettings];
     [self refreshWindowLayout];
 }
 
@@ -1211,11 +1501,23 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     self.remoteAutosaveButton.state = [defaults boolForKey:@"remoteAutosave"] ? NSControlStateValueOn : NSControlStateValueOff;
 }
 
+- (void)syncClientFromSettingsFields {
+    if (self.siteField) {
+        self.client.baseURLString = self.siteField.stringValue;
+    }
+    if (self.usernameField) {
+        self.client.username = self.usernameField.stringValue;
+    }
+    if (self.passwordField) {
+        self.client.password = self.passwordField.stringValue;
+    }
+    if (self.draftViewKeyField) {
+        self.client.draftViewKey = self.draftViewKeyField.stringValue;
+    }
+}
+
 - (void)saveSettings {
-    self.client.baseURLString = self.siteField.stringValue;
-    self.client.username = self.usernameField.stringValue;
-    self.client.password = self.passwordField.stringValue;
-    self.client.draftViewKey = self.draftViewKeyField.stringValue;
+    [self syncClientFromSettingsFields];
     NSInteger interval = MAX(10, self.autosaveField.integerValue);
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     [defaults setObject:self.client.baseURLString forKey:@"baseURL"];
@@ -1226,6 +1528,214 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     [defaults setBool:self.remoteAutosaveButton.state == NSControlStateValueOn forKey:@"remoteAutosave"];
     [self startAutosaveTimer];
     [self setStatus:@"Settings saved."];
+}
+
+- (void)loadSiteSettings {
+    [self syncClientFromSettingsFields];
+    [self.client requestAction:@"site.get" query:@{} method:@"GET" body:nil completion:^(NSDictionary *json, NSError *error) {
+        if (error) {
+            [self setStatus:error.localizedDescription];
+            return;
+        }
+        NSDictionary *settings = [json[@"settings"] isKindOfClass:[NSDictionary class]] ? json[@"settings"] : @{};
+        self.siteSettingsDraft = TCMSDeepMutableCopy(settings);
+        NSString *raw = TCMSString(json[@"raw"]);
+        self.siteRawTextView.string = raw.length > 0 ? raw : TCMSJSONString(settings);
+        [self rebuildSiteSettingsFieldsWithSettings:settings];
+        [self setStatus:@"Site settings loaded."];
+    }];
+}
+
+- (NSArray<NSDictionary *> *)siteSettingRowsForObject:(id)object prefix:(NSString *)prefix {
+    NSMutableArray<NSDictionary *> *rows = [NSMutableArray array];
+    if (![object isKindOfClass:[NSDictionary class]]) {
+        return rows;
+    }
+
+    NSArray *keys = [[(NSDictionary *)object allKeys] sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+    for (id keyObject in keys) {
+        NSString *key = TCMSString(keyObject);
+        if (key.length == 0) {
+            continue;
+        }
+        NSString *path = prefix.length > 0 ? [prefix stringByAppendingFormat:@".%@", key] : key;
+        id value = [(NSDictionary *)object objectForKey:keyObject] ?: @"";
+        if ([value isKindOfClass:[NSDictionary class]]) {
+            [rows addObject:@{@"kind": @"section", @"path": path}];
+            [rows addObjectsFromArray:[self siteSettingRowsForObject:value prefix:path]];
+        } else {
+            [rows addObject:@{@"kind": @"field", @"path": path, @"value": value}];
+        }
+    }
+    return rows;
+}
+
+- (NSString *)stringForSiteSettingValue:(id)value {
+    if ([value isKindOfClass:[NSString class]]) {
+        return value;
+    }
+    if ([value isKindOfClass:[NSNumber class]]) {
+        return [(NSNumber *)value stringValue];
+    }
+    if ([value isKindOfClass:[NSArray class]] || [value isKindOfClass:[NSDictionary class]]) {
+        return TCMSJSONString(value);
+    }
+    return @"";
+}
+
+- (NSString *)siteSettingTypeForValue:(id)value {
+    if ([value isKindOfClass:[NSNumber class]]) {
+        NSNumber *number = value;
+        if (TCMSNumberIsBool(number)) {
+            return @"bool";
+        }
+        const char *type = number.objCType;
+        if (strcmp(type, @encode(float)) == 0 || strcmp(type, @encode(double)) == 0) {
+            return @"double";
+        }
+        return @"integer";
+    }
+    if ([value isKindOfClass:[NSArray class]]) {
+        return @"array";
+    }
+    return @"string";
+}
+
+- (void)rebuildSiteSettingsFieldsWithSettings:(NSDictionary *)settings {
+    if (!self.siteSettingsDocumentView || !self.siteSettingsScrollView) {
+        return;
+    }
+    for (NSView *view in self.siteSettingsDocumentView.subviews.copy) {
+        [view removeFromSuperview];
+    }
+    self.siteSettingControls = [NSMutableDictionary dictionary];
+    self.siteSettingTypes = [NSMutableDictionary dictionary];
+
+    NSArray<NSDictionary *> *rows = [self siteSettingRowsForObject:settings prefix:@""];
+    CGFloat rowHeight = 34;
+    CGFloat width = MAX(self.siteSettingsScrollView.contentSize.width - 18, 420);
+    CGFloat height = MAX(self.siteSettingsScrollView.contentSize.height, (rows.count * rowHeight) + 16);
+    self.siteSettingsDocumentView.frame = NSMakeRect(0, 0, width, height);
+
+    CGFloat y = height - 30;
+    for (NSDictionary *row in rows) {
+        NSString *kind = TCMSString(row[@"kind"]);
+        NSString *path = TCMSString(row[@"path"]);
+        if ([kind isEqualToString:@"section"]) {
+            NSTextField *sectionLabel = [self label:path frame:NSMakeRect(8, y, width - 16, 22) font:[NSFont boldSystemFontOfSize:12]];
+            sectionLabel.textColor = [NSColor colorWithCalibratedWhite:0.55 alpha:1];
+            [self.siteSettingsDocumentView addSubview:sectionLabel];
+        } else {
+            id value = row[@"value"];
+            NSString *type = [self siteSettingTypeForValue:value];
+            NSTextField *label = [self label:path frame:NSMakeRect(8, y + 2, 190, 22) font:[NSFont systemFontOfSize:12]];
+            label.lineBreakMode = NSLineBreakByTruncatingMiddle;
+            [self.siteSettingsDocumentView addSubview:label];
+            NSControl *control = nil;
+            if ([type isEqualToString:@"bool"]) {
+                NSButton *button = [NSButton checkboxWithTitle:@"" target:nil action:nil];
+                button.frame = NSMakeRect(210, y, 28, 24);
+                button.state = [value boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
+                control = button;
+            } else {
+                NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(210, y - 2, width - 224, 28)];
+                field.stringValue = [self stringForSiteSettingValue:value];
+                field.delegate = self;
+                field.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
+                control = field;
+            }
+            TCMSSetAccessibility(control, path, nil);
+            [self.siteSettingsDocumentView addSubview:control];
+            self.siteSettingControls[path] = control;
+            self.siteSettingTypes[path] = type;
+        }
+        y -= rowHeight;
+    }
+}
+
+- (id)valueForSiteSettingControl:(NSControl *)control type:(NSString *)type path:(NSString *)path valid:(BOOL *)valid {
+    if ([type isEqualToString:@"bool"]) {
+        return @([(NSButton *)control state] == NSControlStateValueOn);
+    }
+
+    NSString *raw = [control isKindOfClass:[NSTextField class]] ? [(NSTextField *)control stringValue] : TCMSString(control.objectValue);
+    if ([type isEqualToString:@"integer"]) {
+        return @(raw.integerValue);
+    }
+    if ([type isEqualToString:@"double"]) {
+        return @(raw.doubleValue);
+    }
+    if ([type isEqualToString:@"array"]) {
+        NSData *data = [raw dataUsingEncoding:NSUTF8StringEncoding];
+        NSError *error = nil;
+        id decoded = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&error] : nil;
+        if (![decoded isKindOfClass:[NSArray class]]) {
+            *valid = NO;
+            [self setStatus:[NSString stringWithFormat:@"%@ must be a JSON array.", path]];
+            return nil;
+        }
+        return decoded;
+    }
+    return raw ?: @"";
+}
+
+- (void)setSiteSettingsValue:(id)value forPath:(NSString *)path inSettings:(NSMutableDictionary *)settings {
+    NSArray<NSString *> *parts = [path componentsSeparatedByString:@"."];
+    if (parts.count == 0) {
+        return;
+    }
+
+    NSMutableDictionary *cursor = settings;
+    for (NSUInteger index = 0; index + 1 < parts.count; index++) {
+        NSString *part = parts[index];
+        id child = cursor[part];
+        if (![child isKindOfClass:[NSMutableDictionary class]]) {
+            child = [NSMutableDictionary dictionary];
+            cursor[part] = child;
+        }
+        cursor = child;
+    }
+    cursor[parts.lastObject] = value ?: @"";
+}
+
+- (void)saveSiteSettingsPayload:(NSDictionary *)payload statusMessage:(NSString *)message {
+    [self syncClientFromSettingsFields];
+    [self.client requestAction:@"site.save" query:@{} method:@"POST" body:payload completion:^(NSDictionary *json, NSError *error) {
+        if (error) {
+            [self setStatus:error.localizedDescription];
+            return;
+        }
+        NSDictionary *settings = [json[@"settings"] isKindOfClass:[NSDictionary class]] ? json[@"settings"] : @{};
+        self.siteSettingsDraft = TCMSDeepMutableCopy(settings);
+        NSString *raw = TCMSString(json[@"raw"]);
+        self.siteRawTextView.string = raw.length > 0 ? raw : TCMSJSONString(settings);
+        [self rebuildSiteSettingsFieldsWithSettings:settings];
+        [self setStatus:message ?: @"Site settings saved."];
+        [self refreshConnectedVersion];
+    }];
+}
+
+- (void)saveSiteSettingsFromFields {
+    NSMutableDictionary *settings = [self.siteSettingsDraft isKindOfClass:[NSDictionary class]]
+        ? TCMSDeepMutableCopy(self.siteSettingsDraft)
+        : [NSMutableDictionary dictionary];
+    BOOL valid = YES;
+    NSArray *paths = [[self.siteSettingControls allKeys] sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+    for (NSString *path in paths) {
+        NSControl *control = self.siteSettingControls[path];
+        NSString *type = self.siteSettingTypes[path] ?: @"string";
+        id value = [self valueForSiteSettingControl:control type:type path:path valid:&valid];
+        if (!valid) {
+            return;
+        }
+        [self setSiteSettingsValue:value forPath:path inSettings:settings];
+    }
+    [self saveSiteSettingsPayload:@{@"settings": settings} statusMessage:@"Site settings saved from fields."];
+}
+
+- (void)saveRawSiteSettings {
+    NSString *raw = self.siteRawTextView.textStorage.string ?: self.siteRawTextView.string ?: @"";
+    [self saveSiteSettingsPayload:@{@"raw": raw} statusMessage:@"Raw site JSON saved."];
 }
 
 - (BOOL)isContentSection {
@@ -1377,6 +1887,8 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     } else if ([self.section isEqualToString:@"home"]) {
         [self refreshHomepageSettings];
         [self refreshHomeContent];
+    } else if ([self.section isEqualToString:@"sidebar"]) {
+        [self refreshSidebarSettings];
     } else if ([self.section isEqualToString:@"media"]) {
         [self refreshMedia];
     } else if ([self.section isEqualToString:@"comments"]) {

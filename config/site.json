@@ -67,5 +67,31 @@
             "label": "Ty's CMS",
             "url": "https://cms.tyclifford.com"
         }
+    },
+    "sidebar": {
+        "enabled": true,
+        "sections": {
+            "social": {
+                "enabled": true,
+                "title": "Social"
+            },
+            "categories": {
+                "enabled": true,
+                "title": "Categories"
+            },
+            "tags": {
+                "enabled": true,
+                "title": "Tags"
+            },
+            "archive": {
+                "enabled": true,
+                "title": "Archive"
+            },
+            "custom": {
+                "enabled": false,
+                "title": "Sidebar",
+                "body": ""
+            }
+        }
     }
 }

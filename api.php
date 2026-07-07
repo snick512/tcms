@@ -37,6 +37,8 @@ try {
             'capabilities' => [
                 'content' => ['list', 'get', 'save', 'delete'],
                 'home' => ['list', 'get', 'save', 'delete', 'settings'],
+                'site' => ['get', 'save'],
+                'sidebar' => ['get', 'save'],
                 'media' => ['list', 'upload'],
                 'comments' => ['list', 'status', 'delete'],
             ],
@@ -59,6 +61,10 @@ try {
         'home.delete' => tcms_home_delete($homeRepo, $config, $payload),
         'homepage.get' => tcms_homepage_get($config),
         'homepage.save' => tcms_homepage_save($config, $payload),
+        'site.get' => tcms_site_get($config),
+        'site.save' => tcms_site_save($config, $payload),
+        'sidebar.get' => tcms_sidebar_get($config),
+        'sidebar.save' => tcms_sidebar_save($config, $payload),
         'media.list' => tcms_media_list(),
         'media.upload' => tcms_media_upload($payload),
         'comments.list' => tcms_comments_list($comments),
@@ -455,6 +461,104 @@ function tcms_homepage_settings($config): array
             'heading' => (string) ($posts['heading'] ?? 'Latest posts'),
         ],
     ];
+}
+
+function tcms_site_get($config): never
+{
+    $settings = $config->all();
+    tcms_json([
+        'ok' => true,
+        'settings' => $settings,
+        'raw' => tcms_json_text($settings),
+    ]);
+}
+
+/** @param array<string, mixed> $payload */
+function tcms_site_save($config, array $payload): never
+{
+    if (array_key_exists('raw', $payload)) {
+        $decoded = json_decode((string) $payload['raw'], true);
+        if (!is_array($decoded)) {
+            tcms_error('Raw site settings must be a valid JSON object.');
+        }
+        $settings = $decoded;
+    } elseif (is_array($payload['settings'] ?? null)) {
+        $settings = $payload['settings'];
+    } else {
+        $settings = $payload;
+    }
+
+    $config->replaceAll($settings);
+    $config->save();
+
+    tcms_site_get($config);
+}
+
+function tcms_sidebar_get($config): never
+{
+    tcms_json([
+        'ok' => true,
+        'settings' => tcms_sidebar_settings($config),
+    ]);
+}
+
+/** @param array<string, mixed> $payload */
+function tcms_sidebar_save($config, array $payload): never
+{
+    $incoming = is_array($payload['settings'] ?? null) ? $payload['settings'] : $payload;
+    $settings = array_replace_recursive(tcms_sidebar_settings($config), $incoming);
+    $config->set('sidebar', tcms_normalize_sidebar($settings));
+    $config->save();
+
+    tcms_sidebar_get($config);
+}
+
+/** @return array<string, mixed> */
+function tcms_sidebar_settings($config): array
+{
+    $settings = $config->get('sidebar', []);
+    return tcms_normalize_sidebar(is_array($settings) ? $settings : []);
+}
+
+/** @param array<string, mixed> $settings @return array<string, mixed> */
+function tcms_normalize_sidebar(array $settings): array
+{
+    $sections = is_array($settings['sections'] ?? null) ? $settings['sections'] : [];
+
+    return [
+        'enabled' => tcms_to_bool($settings['enabled'] ?? true),
+        'sections' => [
+            'social' => tcms_normalize_sidebar_section($sections['social'] ?? [], 'Social', false),
+            'categories' => tcms_normalize_sidebar_section($sections['categories'] ?? [], 'Categories', false),
+            'tags' => tcms_normalize_sidebar_section($sections['tags'] ?? [], 'Tags', false),
+            'archive' => tcms_normalize_sidebar_section($sections['archive'] ?? [], 'Archive', false),
+            'custom' => tcms_normalize_sidebar_section($sections['custom'] ?? [], 'Sidebar', true),
+        ],
+    ];
+}
+
+/** @return array<string, mixed> */
+function tcms_normalize_sidebar_section(mixed $section, string $title, bool $custom): array
+{
+    if (!is_array($section)) {
+        $section = ['enabled' => $section];
+    }
+
+    $normalized = [
+        'enabled' => tcms_to_bool($section['enabled'] ?? ($custom ? false : true)),
+        'title' => trim((string) ($section['title'] ?? $title)) ?: $title,
+    ];
+    if ($custom) {
+        $normalized['body'] = (string) ($section['body'] ?? '');
+    }
+
+    return $normalized;
+}
+
+/** @param array<string, mixed> $data */
+function tcms_json_text(array $data): string
+{
+    return json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . PHP_EOL;
 }
 
 function tcms_to_bool(mixed $value): bool

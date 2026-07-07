@@ -58,6 +58,12 @@ final class Config
         $cursor = $value;
     }
 
+    /** @param array<string, mixed> $data */
+    public function replaceAll(array $data): void
+    {
+        $this->data = array_replace_recursive(self::defaults(), $data);
+    }
+
     /** @return array<string, mixed> */
     public function all(): array
     {
@@ -193,6 +199,32 @@ final class Config
                 ],
             ],
             'social' => [],
+            'sidebar' => [
+                'enabled' => true,
+                'sections' => [
+                    'social' => [
+                        'enabled' => true,
+                        'title' => 'Social',
+                    ],
+                    'categories' => [
+                        'enabled' => true,
+                        'title' => 'Categories',
+                    ],
+                    'tags' => [
+                        'enabled' => true,
+                        'title' => 'Tags',
+                    ],
+                    'archive' => [
+                        'enabled' => true,
+                        'title' => 'Archive',
+                    ],
+                    'custom' => [
+                        'enabled' => false,
+                        'title' => 'Sidebar',
+                        'body' => '',
+                    ],
+                ],
+            ],
         ];
     }
 

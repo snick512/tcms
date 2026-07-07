@@ -266,6 +266,10 @@ textarea {
     margin: 2rem auto 0;
 }
 
+.site-shell--wide {
+    grid-template-columns: minmax(0, 1fr);
+}
+
 .content-lane {
     min-width: 0;
 }
@@ -877,6 +881,22 @@ body.tcms-lightbox-open {
     margin-bottom: 0.7rem;
     color: var(--text);
     font-size: 1rem;
+}
+
+.side-rail .markdown > * {
+    max-width: none;
+}
+
+.side-rail .markdown h1,
+.side-rail .markdown h2,
+.side-rail .markdown h3 {
+    font-size: 1rem;
+}
+
+.side-rail .markdown p,
+.side-rail .markdown ul,
+.side-rail .markdown ol {
+    margin: 0 0 0.75rem;
 }
 
 .link-list {

@@ -2,12 +2,51 @@
 declare(strict_types=1);
 
 use NeonBlog\ContentRepository;
+use NeonBlog\Markdown;
 use NeonBlog\View;
 
 $site = $config->get('site', []);
 $social = $config->get('social', []);
 $support = $config->get('support', []);
 $footer = $config->get('footer', []);
+$sidebar = $config->get('sidebar', []);
+$sidebar = is_array($sidebar) ? $sidebar : [];
+$sidebarSections = is_array($sidebar['sections'] ?? null) ? $sidebar['sections'] : [];
+$sidebarSection = static function (string $key, string $defaultTitle, bool $custom = false) use ($sidebarSections): array {
+    $section = $sidebarSections[$key] ?? [];
+    if (!is_array($section)) {
+        $section = ['enabled' => $section];
+    }
+
+    $enabledDefault = $custom ? false : true;
+    $normalized = [
+        'enabled' => ContentRepository::toBool($section['enabled'] ?? $enabledDefault),
+        'title' => trim((string) ($section['title'] ?? $defaultTitle)) ?: $defaultTitle,
+    ];
+    if ($custom) {
+        $normalized['body'] = (string) ($section['body'] ?? '');
+    }
+
+    return $normalized;
+};
+$sidebarSocial = $sidebarSection('social', 'Social');
+$sidebarCategories = $sidebarSection('categories', 'Categories');
+$sidebarTags = $sidebarSection('tags', 'Tags');
+$sidebarArchive = $sidebarSection('archive', 'Archive');
+$sidebarCustom = $sidebarSection('custom', 'Sidebar', true);
+$sidebarCustomBody = trim((string) ($sidebarCustom['body'] ?? ''));
+$sidebarCustomHtml = $sidebarCustomBody !== '' ? Markdown::toHtml($sidebarCustomBody) : '';
+$facetCategories = is_array($facets['categories'] ?? null) ? $facets['categories'] : [];
+$facetTags = is_array($facets['tags'] ?? null) ? $facets['tags'] : [];
+$facetArchives = is_array($facets['archives'] ?? null) ? $facets['archives'] : [];
+$sidebarEnabled = ContentRepository::toBool($sidebar['enabled'] ?? true);
+$sidebarVisible = $sidebarEnabled && (
+    ($sidebarSocial['enabled'] && is_array($social) && $social !== [])
+    || ($sidebarCategories['enabled'] && $facetCategories !== [])
+    || ($sidebarTags['enabled'] && $facetTags !== [])
+    || ($sidebarArchive['enabled'] && $facetArchives !== [])
+    || ($sidebarCustom['enabled'] && $sidebarCustomHtml !== '')
+);
 $siteTitle = (string) ($site['title'] ?? "Ty Clifford's Content Management System");
 $titleText = isset($title) && $title !== $siteTitle ? $title . ' | ' . $siteTitle : $siteTitle;
 $contentItem = isset($item) && is_array($item) ? $item : null;
@@ -191,7 +230,7 @@ $poweredByUrl = trim((string) ($poweredBy['url'] ?? 'https://cms.tyclifford.com'
         </div>
     </header>
 
-    <main class="site-shell" id="content" tabindex="-1">
+    <main class="site-shell<?= $sidebarVisible ? '' : ' site-shell--wide' ?>" id="content" tabindex="-1">
         <section class="content-lane">
             <?php if ($flash): ?>
                 <div class="notice notice--<?= View::e($flash['type']) ?>" role="<?= ($flash['type'] ?? '') === 'error' ? 'alert' : 'status' ?>" aria-live="<?= ($flash['type'] ?? '') === 'error' ? 'assertive' : 'polite' ?>"><?= View::e($flash['message']) ?></div>
@@ -309,10 +348,11 @@ $poweredByUrl = trim((string) ($poweredBy['url'] ?? 'https://cms.tyclifford.com'
             <?php endif; ?>
         </section>
 
+        <?php if ($sidebarVisible): ?>
         <aside class="side-rail" aria-label="Blog metadata">
-            <?php if (is_array($social) && $social !== []): ?>
+            <?php if ($sidebarSocial['enabled'] && is_array($social) && $social !== []): ?>
                 <section>
-                    <h2>Social</h2>
+                    <h2><?= View::e($sidebarSocial['title']) ?></h2>
                     <div class="social-list">
                         <?php foreach ($social as $network => $entry): ?>
                             <?php
@@ -328,33 +368,49 @@ $poweredByUrl = trim((string) ($poweredBy['url'] ?? 'https://cms.tyclifford.com'
                 </section>
             <?php endif; ?>
 
+            <?php if ($sidebarCategories['enabled'] && $facetCategories !== []): ?>
             <section>
-                <h2>Categories</h2>
+                <h2><?= View::e($sidebarCategories['title']) ?></h2>
                 <ul class="link-list">
-                    <?php foreach ($facets['categories'] as $category => $count): ?>
+                    <?php foreach ($facetCategories as $category => $count): ?>
                         <li><a href="<?= View::url('category/' . ContentRepository::slugify((string) $category)) ?>"><?= View::e($category) ?></a><span><?= (int) $count ?></span></li>
                     <?php endforeach; ?>
                 </ul>
             </section>
+            <?php endif; ?>
 
+            <?php if ($sidebarTags['enabled'] && $facetTags !== []): ?>
             <section>
-                <h2>Tags</h2>
+                <h2><?= View::e($sidebarTags['title']) ?></h2>
                 <div class="tag-row">
-                    <?php foreach ($facets['tags'] as $tag => $count): ?>
+                    <?php foreach ($facetTags as $tag => $count): ?>
                         <a href="<?= View::url('tag/' . ContentRepository::slugify((string) $tag)) ?>"><?= View::e($tag) ?> <?= (int) $count ?></a>
                     <?php endforeach; ?>
                 </div>
             </section>
+            <?php endif; ?>
 
+            <?php if ($sidebarArchive['enabled'] && $facetArchives !== []): ?>
             <section>
-                <h2>Archive</h2>
+                <h2><?= View::e($sidebarArchive['title']) ?></h2>
                 <ul class="link-list">
-                    <?php foreach ($facets['archives'] as $month => $count): ?>
+                    <?php foreach ($facetArchives as $month => $count): ?>
                         <li><a href="<?= View::url('archive/' . str_replace('-', '/', (string) $month)) ?>"><?= View::month((string) $month) ?></a><span><?= (int) $count ?></span></li>
                     <?php endforeach; ?>
                 </ul>
             </section>
+            <?php endif; ?>
+
+            <?php if ($sidebarCustom['enabled'] && $sidebarCustomHtml !== ''): ?>
+                <section>
+                    <h2><?= View::e($sidebarCustom['title']) ?></h2>
+                    <div class="markdown side-rail__custom">
+                        <?= $sidebarCustomHtml ?>
+                    </div>
+                </section>
+            <?php endif; ?>
         </aside>
+        <?php endif; ?>
     </main>
 
     <?php if ($footerEnabled): ?>
