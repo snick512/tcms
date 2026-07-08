@@ -350,6 +350,12 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *siteSettingTypes;
 @property (nonatomic, strong) NSArray<NSView *> *siteSettingTabStops;
 @property (nonatomic, strong) NSMutableDictionary *siteSettingsDraft;
+@property (nonatomic, strong) NSPopUpButton *siteSocialKeyPopup;
+@property (nonatomic, strong) NSTextField *siteSocialKeyField;
+@property (nonatomic, strong) NSTextField *siteSocialLabelField;
+@property (nonatomic, strong) NSTextField *siteSocialURLField;
+@property (nonatomic, strong) NSButton *siteSocialAddButton;
+@property (nonatomic, strong) NSButton *siteSocialRemoveButton;
 @property (nonatomic, strong) NSButton *homepageEnabledButton;
 @property (nonatomic, strong) NSButton *homepagePostsEnabledButton;
 @property (nonatomic, strong) NSPopUpButton *homepagePostsPositionPopup;
@@ -705,6 +711,12 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     self.siteSettingControls = nil;
     self.siteSettingTypes = nil;
     self.siteSettingTabStops = nil;
+    self.siteSocialKeyPopup = nil;
+    self.siteSocialKeyField = nil;
+    self.siteSocialLabelField = nil;
+    self.siteSocialURLField = nil;
+    self.siteSocialAddButton = nil;
+    self.siteSocialRemoveButton = nil;
     self.sidebarEnabledButton = nil;
     self.sidebarSocialEnabledButton = nil;
     self.sidebarCategoriesEnabledButton = nil;
@@ -1305,17 +1317,41 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     TCMSSetAccessibility(saveRawButton, @"Save raw site JSON", nil);
 
     [self.workspace addSubview:[self label:@"Fields" frame:NSMakeRect(siteLeft, 656, 100, 22) font:[NSFont systemFontOfSize:13]]];
-    self.siteSettingsScrollView = [[NSScrollView alloc] initWithFrame:NSMakeRect(siteLeft, 340, siteWidth, 310)];
+    self.siteSettingsScrollView = [[NSScrollView alloc] initWithFrame:NSMakeRect(siteLeft, 460, siteWidth, 190)];
     self.siteSettingsScrollView.borderType = NSBezelBorder;
     self.siteSettingsScrollView.hasVerticalScroller = YES;
     self.siteSettingsScrollView.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-    self.siteSettingsDocumentView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, siteWidth - 18, 310)];
+    self.siteSettingsDocumentView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, siteWidth - 18, 190)];
     self.siteSettingsScrollView.documentView = self.siteSettingsDocumentView;
     TCMSSetAccessibility(self.siteSettingsScrollView, @"Structured site settings", @"Edit individual site.json setting fields.");
     [self.workspace addSubview:self.siteSettingsScrollView];
 
-    [self.workspace addSubview:[self label:@"Raw JSON" frame:NSMakeRect(siteLeft, 308, 100, 22) font:[NSFont systemFontOfSize:13]]];
-    NSScrollView *rawScroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(siteLeft, 20, siteWidth, 282)];
+    [self.workspace addSubview:[self label:@"Social Add/Remove" frame:NSMakeRect(siteLeft, 426, 180, 22) font:[NSFont systemFontOfSize:13]]];
+    self.siteSocialKeyPopup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(siteLeft, 396, 140, 28)];
+    self.siteSocialKeyPopup.target = self;
+    self.siteSocialKeyPopup.action = @selector(siteSocialSelectionChanged:);
+    self.siteSocialKeyPopup.autoresizingMask = NSViewMinYMargin;
+    TCMSSetAccessibility(self.siteSocialKeyPopup, @"Existing social links", @"Choose a social link to edit or remove.");
+    [self.workspace addSubview:self.siteSocialKeyPopup];
+    self.siteSocialKeyField = [self field:@"Key" frame:NSMakeRect(siteLeft + 150, 396, 130, 28)];
+    self.siteSocialLabelField = [self field:@"Label" frame:NSMakeRect(siteLeft + 290, 396, siteWidth - 290, 28)];
+    self.siteSocialURLField = [self field:@"URL" frame:NSMakeRect(siteLeft, 358, siteWidth - 216, 28)];
+    self.siteSocialAddButton = [self addButton:@"Add/Update" frame:NSMakeRect(siteLeft + siteWidth - 206, 358, 106, 30) action:@selector(addOrUpdateSiteSocial)];
+    self.siteSocialRemoveButton = [self addButton:@"Remove" frame:NSMakeRect(siteLeft + siteWidth - 92, 358, 92, 30) action:@selector(removeSelectedSiteSocial)];
+    self.siteSocialKeyField.autoresizingMask = NSViewMinYMargin;
+    self.siteSocialLabelField.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
+    self.siteSocialURLField.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
+    TCMSSetAccessibility(self.siteSocialKeyField, @"Social key", @"Any social network or link key, such as github, bluesky, newsletter, or custom.");
+    TCMSSetAccessibility(self.siteSocialLabelField, @"Social label", nil);
+    TCMSSetAccessibility(self.siteSocialURLField, @"Social URL", @"Any URL or path for the social link.");
+    TCMSSetAccessibility(self.siteSocialAddButton, @"Add or update social link", nil);
+    TCMSSetAccessibility(self.siteSocialRemoveButton, @"Remove selected social link", nil);
+    [self.workspace addSubview:self.siteSocialKeyField];
+    [self.workspace addSubview:self.siteSocialLabelField];
+    [self.workspace addSubview:self.siteSocialURLField];
+
+    [self.workspace addSubview:[self label:@"Raw JSON" frame:NSMakeRect(siteLeft, 326, 100, 22) font:[NSFont systemFontOfSize:13]]];
+    NSScrollView *rawScroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(siteLeft, 20, siteWidth, 300)];
     rawScroll.borderType = NSBezelBorder;
     rawScroll.hasVerticalScroller = YES;
     rawScroll.hasHorizontalScroller = NO;
@@ -1328,6 +1364,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     self.siteRawTextView.autoresizingMask = NSViewWidthSizable;
     self.siteRawTextView.textContainer.widthTracksTextView = YES;
     self.siteRawTextView.textContainerInset = NSMakeSize(8, 8);
+    self.siteRawTextView.delegate = self;
     rawScroll.documentView = self.siteRawTextView;
     TCMSSetAccessibility(rawScroll, @"Raw site JSON", @"Edit the full site.json document directly.");
     TCMSSetAccessibility(self.siteRawTextView, @"Raw site JSON editor", nil);
@@ -1564,8 +1601,30 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
         NSString *raw = TCMSString(json[@"raw"]);
         self.siteRawTextView.string = raw.length > 0 ? raw : TCMSJSONString(settings);
         [self rebuildSiteSettingsFieldsWithSettings:settings];
+        [self refreshSiteSocialControlsSelectingKey:nil];
         [self setStatus:@"Site settings loaded."];
     }];
+}
+
+- (NSDictionary *)parsedRawSiteSettings {
+    NSString *raw = self.siteRawTextView.textStorage.string ?: self.siteRawTextView.string ?: @"";
+    NSData *data = [raw dataUsingEncoding:NSUTF8StringEncoding];
+    if (!data) {
+        return nil;
+    }
+    id decoded = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    return [decoded isKindOfClass:[NSDictionary class]] ? decoded : nil;
+}
+
+- (void)applyRawSiteSettingsToGUIIfValid {
+    NSDictionary *settings = [self parsedRawSiteSettings];
+    if (!settings) {
+        return;
+    }
+    NSString *selectedKey = self.siteSocialKeyField.stringValue ?: @"";
+    self.siteSettingsDraft = TCMSDeepMutableCopy(settings);
+    [self rebuildSiteSettingsFieldsWithSettings:settings];
+    [self refreshSiteSocialControlsSelectingKey:selectedKey];
 }
 
 - (NSArray<NSDictionary *> *)siteSettingRowsForObject:(id)object prefix:(NSString *)prefix {
@@ -1724,6 +1783,130 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     cursor[parts.lastObject] = value ?: @"";
 }
 
+- (NSMutableDictionary *)currentMutableSiteSettingsDraft {
+    if ([self.siteSettingsDraft isKindOfClass:[NSDictionary class]]) {
+        return TCMSDeepMutableCopy(self.siteSettingsDraft);
+    }
+    return [NSMutableDictionary dictionary];
+}
+
+- (NSMutableDictionary *)mutableSocialSettingsInSettings:(NSMutableDictionary *)settings {
+    id social = settings[@"social"];
+    if ([social isKindOfClass:[NSDictionary class]]) {
+        social = TCMSDeepMutableCopy(social);
+    } else {
+        social = [NSMutableDictionary dictionary];
+    }
+    settings[@"social"] = social;
+    return social;
+}
+
+- (NSDictionary *)currentSocialSettings {
+    id social = self.siteSettingsDraft[@"social"];
+    return [social isKindOfClass:[NSDictionary class]] ? social : @{};
+}
+
+- (NSString *)selectedSiteSocialKey {
+    NSString *key = [self.siteSocialKeyField.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (key.length > 0) {
+        return key;
+    }
+    NSString *selected = self.siteSocialKeyPopup.titleOfSelectedItem ?: @"";
+    return [selected isEqualToString:@"Select social"] ? @"" : selected;
+}
+
+- (void)refreshSiteSocialControlsSelectingKey:(NSString *)selectedKey {
+    if (!self.siteSocialKeyPopup) {
+        return;
+    }
+
+    NSDictionary *social = [self currentSocialSettings];
+    NSArray *keys = [[social allKeys] sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+    [self.siteSocialKeyPopup removeAllItems];
+    [self.siteSocialKeyPopup addItemWithTitle:@"Select social"];
+    for (id keyObject in keys) {
+        NSString *key = TCMSString(keyObject);
+        if (key.length > 0) {
+            [self.siteSocialKeyPopup addItemWithTitle:key];
+        }
+    }
+
+    NSString *keyToSelect = TCMSString(selectedKey);
+    if (keyToSelect.length > 0 && [self.siteSocialKeyPopup itemWithTitle:keyToSelect]) {
+        [self.siteSocialKeyPopup selectItemWithTitle:keyToSelect];
+        [self loadSiteSocialFieldsForKey:keyToSelect];
+    } else {
+        [self.siteSocialKeyPopup selectItemAtIndex:0];
+        self.siteSocialKeyField.stringValue = @"";
+        self.siteSocialLabelField.stringValue = @"";
+        self.siteSocialURLField.stringValue = @"";
+    }
+}
+
+- (void)loadSiteSocialFieldsForKey:(NSString *)key {
+    NSDictionary *social = [self currentSocialSettings];
+    id entry = social[key];
+    NSDictionary *entryDict = [entry isKindOfClass:[NSDictionary class]] ? entry : @{};
+    self.siteSocialKeyField.stringValue = key ?: @"";
+    self.siteSocialLabelField.stringValue = TCMSString(entryDict[@"label"]);
+    self.siteSocialURLField.stringValue = TCMSString(entryDict[@"url"]);
+}
+
+- (void)siteSocialSelectionChanged:(id)sender {
+    NSString *selected = self.siteSocialKeyPopup.titleOfSelectedItem ?: @"";
+    if ([selected isEqualToString:@"Select social"]) {
+        self.siteSocialKeyField.stringValue = @"";
+        self.siteSocialLabelField.stringValue = @"";
+        self.siteSocialURLField.stringValue = @"";
+        return;
+    }
+    [self loadSiteSocialFieldsForKey:selected];
+}
+
+- (void)applySiteSettingsDraftToRawAndFieldsSelectingSocialKey:(NSString *)selectedKey {
+    NSDictionary *settings = [self.siteSettingsDraft isKindOfClass:[NSDictionary class]] ? self.siteSettingsDraft : @{};
+    self.siteRawTextView.string = TCMSJSONString(settings);
+    [self rebuildSiteSettingsFieldsWithSettings:settings];
+    [self refreshSiteSocialControlsSelectingKey:selectedKey];
+}
+
+- (void)addOrUpdateSiteSocial {
+    [self commitCurrentEditing];
+    NSMutableDictionary *settings = [self currentMutableSiteSettingsDraft];
+    NSMutableDictionary *social = [self mutableSocialSettingsInSettings:settings];
+    NSString *key = [self.siteSocialKeyField.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (key.length == 0) {
+        [self setStatus:@"Enter a social key before adding it."];
+        return;
+    }
+
+    NSString *label = self.siteSocialLabelField.stringValue ?: @"";
+    NSString *url = self.siteSocialURLField.stringValue ?: @"";
+    social[key] = @{
+        @"label": label.length > 0 ? label : key,
+        @"url": url
+    };
+    self.siteSettingsDraft = settings;
+    [self applySiteSettingsDraftToRawAndFieldsSelectingSocialKey:key];
+    [self setStatus:[NSString stringWithFormat:@"Social link %@ updated. Save Fields to apply it remotely.", key]];
+}
+
+- (void)removeSelectedSiteSocial {
+    [self commitCurrentEditing];
+    NSMutableDictionary *settings = [self currentMutableSiteSettingsDraft];
+    NSMutableDictionary *social = [self mutableSocialSettingsInSettings:settings];
+    NSString *key = [self selectedSiteSocialKey];
+    if (key.length == 0 || !social[key]) {
+        [self setStatus:@"Choose a social link to remove."];
+        return;
+    }
+
+    [social removeObjectForKey:key];
+    self.siteSettingsDraft = settings;
+    [self applySiteSettingsDraftToRawAndFieldsSelectingSocialKey:nil];
+    [self setStatus:[NSString stringWithFormat:@"Social link %@ removed. Save Fields to apply it remotely.", key]];
+}
+
 - (void)saveSiteSettingsPayload:(NSDictionary *)payload statusMessage:(NSString *)message {
     [self syncClientFromSettingsFields];
     [self.client requestAction:@"site.save" query:@{} method:@"POST" body:payload completion:^(NSDictionary *json, NSError *error) {
@@ -1736,6 +1919,7 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
         NSString *raw = TCMSString(json[@"raw"]);
         self.siteRawTextView.string = raw.length > 0 ? raw : TCMSJSONString(settings);
         [self rebuildSiteSettingsFieldsWithSettings:settings];
+        [self refreshSiteSocialControlsSelectingKey:nil];
         [self setStatus:message ?: @"Site settings saved."];
         [self refreshConnectedVersion];
     }];
@@ -1888,13 +2072,20 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
     self.passwordField.nextKeyView = self.draftViewKeyField;
     self.draftViewKeyField.nextKeyView = self.autosaveField;
     self.autosaveField.nextKeyView = self.remoteAutosaveButton;
-    NSView *firstSiteSetting = self.siteSettingTabStops.firstObject ?: self.siteRawTextView;
+    NSView *firstSocialControl = self.siteSocialKeyPopup ?: self.siteRawTextView;
+    NSView *firstSiteSetting = self.siteSettingTabStops.firstObject ?: firstSocialControl;
     self.remoteAutosaveButton.nextKeyView = firstSiteSetting ?: self.siteField;
     for (NSUInteger index = 0; index < self.siteSettingTabStops.count; index++) {
         NSView *current = self.siteSettingTabStops[index];
-        NSView *next = (index + 1 < self.siteSettingTabStops.count) ? self.siteSettingTabStops[index + 1] : self.siteRawTextView;
+        NSView *next = (index + 1 < self.siteSettingTabStops.count) ? self.siteSettingTabStops[index + 1] : firstSocialControl;
         current.nextKeyView = next ?: self.siteField;
     }
+    self.siteSocialKeyPopup.nextKeyView = self.siteSocialKeyField;
+    self.siteSocialKeyField.nextKeyView = self.siteSocialLabelField;
+    self.siteSocialLabelField.nextKeyView = self.siteSocialURLField;
+    self.siteSocialURLField.nextKeyView = self.siteSocialAddButton;
+    self.siteSocialAddButton.nextKeyView = self.siteSocialRemoveButton;
+    self.siteSocialRemoveButton.nextKeyView = self.siteRawTextView;
     self.siteRawTextView.nextKeyView = self.siteField;
     self.window.initialFirstResponder = self.siteField;
 }
@@ -2781,6 +2972,10 @@ static void TCMSSetAccessibilityValue(NSView *view, NSString *value) {
 }
 
 - (void)textDidChange:(NSNotification *)notification {
+    if (notification.object == self.siteRawTextView) {
+        [self applyRawSiteSettingsToGUIIfValid];
+        return;
+    }
     [self markDirty];
 }
 
