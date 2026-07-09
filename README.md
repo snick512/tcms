@@ -2,6 +2,8 @@
 
 Ty Clifford's Content Management System, or TCMS, is a dark-neon PHP blog CMS built around portable files, clean URLs, and a dedicated native Mac client.
 
+![TCMS](https://cms.tyclifford.com/assets/screenshots/tcms-home.png)
+
 ## Feature Showcase
 
 - Bludit-style content folders make copying or importing posts simple: `bl-content/pages/<slug>/index.txt`.
@@ -67,6 +69,8 @@ php cli/blog.php rebuild
 ## Mac Client and API
 
 The native AppKit macOS 12+ client lives in `macclient/`.
+
+![Client](https://cms.tyclifford.com/assets/screenshots/TCMSMac.png)
 
 ```bash
 cd macclient
