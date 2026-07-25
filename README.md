@@ -2,7 +2,7 @@
 
 Ty Clifford's Content Management System, or TCMS, is a dark-neon PHP blog CMS built around portable files, clean URLs, and a dedicated native Mac client.
 
-![TCMS](https://cms.tyclifford.com/assets/screenshots/tcms-home.png)
+![TCMS home page](https://tyclifford.com/assets/screenshots/tcms-home.jpg)
 
 ## Feature Showcase
 
@@ -10,10 +10,13 @@ Ty Clifford's Content Management System, or TCMS, is a dark-neon PHP blog CMS bu
 - Trusted author rendering parses Markdown while allowing raw HTML, iframes, JavaScript, and executable PHP blocks inside posts/pages.
 - A configurable homepage can render trusted content from `bl-content/home/<slug>/index.txt` with latest posts above or below it.
 - The public sidebar is configurable from `site.json`, including social links, categories, tags, archives, and a trusted custom Markdown/HTML/JavaScript area.
-- Shortcodes are declared in `config/shortcodes.php` or `config/shortcodes.json`, including `[youtube=<id>]` and `[video poster=<poster> file=<file>]`.
+- Shortcodes include configured media embeds like `[youtube=<id>]` and `[video poster=<poster> file=<file>]`, plus built-in support buttons with `[paypal]` and `[patreon]`.
 - Embed support uses `lone-embed.php` for generated full-frame HTML5 video players, while YouTube shortcodes render privacy-friendly iframe embeds.
 - The AppKit macOS 12+ client, `TCMS.app`, manages posts, pages, homepages, media, comments, autosave, API login, publishing, updates, and deletes.
 - Blog essentials are included: pretty URLs, search, pagination, static pages, tags, categories, social links, moderated comments with captcha/honeypot, SQLite, JSON, and searchable SQLite stats.
+- The `/lab/` page demonstrates the trusted renderer with scoped CSS, raw HTML, JavaScript, SVG, tables, forms, repository links, and a local `lone-embed.php` media player.
+
+![TCMS lab page](https://tyclifford.com/assets/screenshots/tcms-lab.jpg)
 
 ## Details
 
@@ -28,20 +31,83 @@ Posts and static pages are Markdown `.txt` files with front matter. Comments and
 
 Post, page, and homepage bodies are treated as trusted author content. Markdown is rendered while allowing raw HTML, iframes, JavaScript, and executable PHP blocks inside the `.txt` files.
 
+## Copy-Ready `.txt`
+
+Paste this into `bl-content/pages/<slug>/index.txt`, then change the front matter and body copy. The block keeps its visual style scoped to `.tcms-copy-card`, so it can sit beside the neon theme without leaking into the rest of the site.
+
+```txt
+---
+title: Launch Notes
+slug: launch-notes
+type: post
+status: published
+date: 2026-07-15T09:00:00-04:00
+modified: 2026-07-15T09:00:00-04:00
+category: Notes
+tags: [markdown, tcms, launch]
+summary: A polished TCMS starter post with copy-friendly publishing metadata.
+author: Editor
+cover:
+allow_comments: true
+menu_order: 0
+---
+
+<style>
+.tcms-copy-card {
+    border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--line));
+    border-radius: 8px;
+    padding: clamp(1rem, 3vw, 1.5rem);
+    background:
+        linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, transparent), transparent 42%),
+        var(--surface);
+}
+
+.tcms-copy-card h2 {
+    margin-top: 0;
+}
+
+.tcms-copy-card code {
+    color: var(--accent);
+}
+</style>
+
+## Launch Notes
+
+<section class="tcms-copy-card">
+
+### A clean page with a little neon polish
+
+This post is still plain Markdown in a portable `.txt` file, but trusted authors can add scoped HTML and CSS when the page needs a more designed feel.
+
+- Edit the publishing fields above.
+- Write Markdown normally.
+- Use classes like `tcms-copy-card` for page-local styling.
+- Rebuild the index with `php cli/blog.php rebuild` after copying files by hand.
+
+`bl-content/pages/launch-notes/index.txt`
+
+</section>
+```
+
 The optional homepage feature is controlled in `config/site.json`. Set `homepage.enabled` to `true`, choose the active folder with `homepage.slug`, and control latest-post placement with `homepage.posts.position` (`above` or `below`) plus `homepage.posts.limit`.
+
+Theme selection is controlled with the top-level `theme` value in `config/site.json`. Use `neon` for the default theme, `halloween` for the Halloween theme, or `fall` for the autumn theme with local CC BY-SA OpenMoji decorations and its own top-nav accent picker.
 
 The public sidebar is controlled in `config/site.json` under `sidebar`. Toggle the whole rail with `sidebar.enabled`, then control `sidebar.sections.social`, `categories`, `tags`, `archive`, and `custom`. The custom section body is rendered through the same trusted Markdown pipeline as posts and pages.
 
 PayPal and Patreon support buttons are configured under `support.paypal` and `support.patreon`; add URLs and edit their labels there. Footer text and the powered-by link are configured under `footer`.
 
-Shortcodes are declared in `config/shortcodes.php` as a PHP array, with optional JSON overrides in `config/shortcodes.json`.
+Media shortcodes are declared in `config/shortcodes.php` as a PHP array, with optional JSON overrides in `config/shortcodes.json`. Support buttons are available as built-in shortcodes.
 
 ```text
 [youtube=dQw4w9WgXcQ]
 [video poster=poster.jpg file=file.mp4]
+[paypal]
+[patreon]
 ```
 
 `[video]` renders an iframe pointed at `lone-embed.php`, which serves the full-frame HTML5 video player. Bare filenames resolve from `bl-content/uploads`.
+`[paypal]` and `[patreon]` render the same accent-aware support buttons used on the homepage. They use `config/site.json` support URLs by default, or accept inline overrides such as `[paypal url="https://paypal.me/example" label="Tip jar"]`.
 
 ## Requirements
 
@@ -70,7 +136,7 @@ php cli/blog.php rebuild
 
 The native AppKit macOS 12+ client lives in `macclient/`.
 
-![Client](https://cms.tyclifford.com/assets/screenshots/TCMSMac.png)
+![Client](https://tyclifford.com/assets/screenshots/TCMSMac.png)
 
 ```bash
 cd macclient
