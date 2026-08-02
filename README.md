@@ -1,6 +1,6 @@
 # Ty Clifford's Content Management System
 
-Ty Clifford's Content Management System, or TCMS, is a dark-neon PHP blog CMS built around portable files, clean URLs, and a dedicated native Mac client.
+Ty Clifford's Content Management System, or TCMS, is a PHP blog CMS built around portable files, clean URLs, and a dedicated native Mac client.
 
 ![TCMS home page](https://tyclifford.com/assets/screenshots/tcms-home.jpg)
 
